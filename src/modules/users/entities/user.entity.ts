@@ -1,9 +1,17 @@
-import { Column, Entity, JoinTable, ManyToMany, OneToMany } from 'typeorm';
+import {
+  Column,
+  Entity,
+  JoinTable,
+  ManyToMany,
+  OneToMany,
+  OneToOne,
+} from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity.js';
 import { RoleEntity } from '../../roles/entities/role.entity.js';
 import type { Relation } from 'typeorm';
 import { UserTokenEntity } from '../../auth/entities/auth.entity.js';
 import { OAuthAccountEntity } from '../../auth/entities/oauth-account.entity.js';
+import { PartnerEntity } from '../../partners/entities/partner.entity.js';
 
 @Entity('users')
 export class UserEntity extends BaseEntity {
@@ -47,4 +55,8 @@ export class UserEntity extends BaseEntity {
 
   @OneToMany(() => OAuthAccountEntity, (account) => account.user)
   oauth_accounts!: Relation<OAuthAccountEntity[]>;
+
+  // partner
+  @OneToOne(() => PartnerEntity, (partner) => partner.user)
+  partner_profile?: Relation<PartnerEntity>;
 }

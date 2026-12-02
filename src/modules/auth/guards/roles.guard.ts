@@ -1,10 +1,12 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access */
-/* eslint-disable @typescript-eslint/no-unsafe-argument */
-/* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from '../../../common/decorators/role.decorator.js';
 import { RoleEnum } from '../../../common/enums/roles.enum.js';
+
+interface JwtUser {
+  role?: string;
+  roles?: string[];
+}
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -18,8 +20,16 @@ export class RolesGuard implements CanActivate {
 
     if (!requiredRoles) return true;
 
-    const { user } = context.switchToHttp().getRequest();
+    const { user } = context.switchToHttp().getRequest<{ user?: JwtUser }>();
 
-    return requiredRoles.includes(user.role);
+    // The JWT carries every role the user has, so any-of is the semantics.
+    // The singular claim is kept for tokens issued before roles became an array.
+    const userRoles = user?.roles?.length
+      ? user.roles
+      : user?.role
+        ? [user.role]
+        : [];
+
+    return requiredRoles.some((role) => userRoles.includes(role));
   }
 }

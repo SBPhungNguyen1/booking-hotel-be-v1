@@ -64,7 +64,9 @@ export class CategoriesService {
     }
   }
 
-  private async saveCategory(category: CategoryEntity): Promise<CategoryEntity> {
+  private async saveCategory(
+    category: CategoryEntity,
+  ): Promise<CategoryEntity> {
     try {
       return await this.categoryRepo.save(category);
     } catch (error) {
@@ -77,9 +79,7 @@ export class CategoriesService {
     }
   }
 
-  async create(
-    createCategoryDto: CreateCategoryDto,
-  ): Promise<CategoryEntity> {
+  async create(createCategoryDto: CreateCategoryDto): Promise<CategoryEntity> {
     await this.assertSlugAvailable(createCategoryDto.slug);
 
     const category = this.categoryRepo.create({

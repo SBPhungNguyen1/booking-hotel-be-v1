@@ -193,6 +193,30 @@ describe('hotel DTOs', () => {
     expect(errors).toHaveLength(0);
   });
 
+  it('accepts include=images on list queries', async () => {
+    const errors = await validate(
+      plainToInstance(QueryHotelDto, {
+        page: 1,
+        limit: 10,
+        include: 'images',
+      }),
+    );
+
+    expect(errors).toHaveLength(0);
+  });
+
+  it('rejects an unsupported include value', async () => {
+    const errors = await validate(
+      plainToInstance(QueryHotelDto, {
+        page: 1,
+        limit: 10,
+        include: 'amenities',
+      }),
+    );
+
+    expect(propertyNames(errors)).toContain('include');
+  });
+
   it('splits comma separated amenity_ids', async () => {
     const dto = plainToInstance(QueryHotelDto, {
       page: 1,

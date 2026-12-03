@@ -6,6 +6,7 @@ import {
   JoinTable,
   ManyToMany,
   ManyToOne,
+  OneToMany,
 } from 'typeorm';
 import type { Relation } from 'typeorm';
 
@@ -14,6 +15,7 @@ import { PartnerEntity } from '../../partners/entities/partner.entity.js';
 import { UserEntity } from '../../users/entities/user.entity.js';
 import { HotelStatus } from '../../../common/enums/hotel-status.enum.js';
 import { AmenityEntity } from '../../amenities/entities/amenity.entity.js';
+import { HotelImageEntity } from '../../hotel-images/entities/hotel-image.entity.js';
 
 @Entity('hotels')
 export class HotelEntity extends BaseEntity {
@@ -105,4 +107,8 @@ export class HotelEntity extends BaseEntity {
     },
   })
   amenities!: Relation<AmenityEntity[]>;
+
+  // images
+  @OneToMany(() => HotelImageEntity, (hotelImage) => hotelImage.hotel)
+  images!: Relation<HotelImageEntity[]>;
 }

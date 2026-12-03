@@ -25,6 +25,10 @@ export const HOTEL_SORT_FIELDS = [
 
 export type HotelSortField = (typeof HOTEL_SORT_FIELDS)[number];
 
+export const HOTEL_INCLUDE_VALUES = ['images'] as const;
+
+export type HotelInclude = (typeof HOTEL_INCLUDE_VALUES)[number];
+
 // Accepts both ?amenity_ids=a,b and ?amenity_ids=a&amenity_ids=b.
 function toArray({ value }: { value: unknown }): unknown {
   if (Array.isArray(value)) {
@@ -95,4 +99,12 @@ export class QueryHotelDto extends BaseListDto {
     description: 'Sort field; defaults to created_at',
   })
   sort_by: HotelSortField = 'created_at';
+
+  @IsOptional()
+  @IsIn([...HOTEL_INCLUDE_VALUES])
+  @ApiPropertyOptional({
+    enum: [...HOTEL_INCLUDE_VALUES],
+    description: 'Related resources to include; `images` adds the image list',
+  })
+  include?: HotelInclude;
 }

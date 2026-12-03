@@ -23,6 +23,7 @@ import { Roles } from '../../common/decorators/role.decorator.js';
 import { RoleEnum } from '../../common/enums/roles.enum.js';
 import type { RequestWithUser } from '../../common/types/request-with-user.type.js';
 import { QueryAdminHotelDto } from './dto/query-admin-hotel.dto.js';
+import { QueryHotelDetailDto } from './dto/query-hotel-detail.dto.js';
 import { RejectHotelDto } from './dto/reject-hotel.dto.js';
 import { HotelEntity } from './entities/hotel.entity.js';
 import { HotelsService } from './hotels.service.js';
@@ -64,9 +65,14 @@ export class AdminHotelsController {
   })
   findOne(
     @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: QueryHotelDetailDto,
     @Req() request: RequestWithUser,
   ) {
-    return this.hotelsService.adminFindOne(id, request.user);
+    return this.hotelsService.adminFindOne(
+      id,
+      request.user,
+      query.include === 'images',
+    );
   }
 
   @Post(':id/approve')

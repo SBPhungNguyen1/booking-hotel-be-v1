@@ -3,6 +3,7 @@ import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { Public } from '../../common/decorators/public.decorator.js';
 import { AmenityEntity } from '../amenities/entities/amenity.entity.js';
+import { QueryHotelDetailDto } from './dto/query-hotel-detail.dto.js';
 import { QueryHotelDto } from './dto/query-hotel.dto.js';
 import { HotelEntity } from './entities/hotel.entity.js';
 import { HotelsService } from './hotels.service.js';
@@ -37,8 +38,8 @@ export class PublicHotelsController {
     status: HttpStatus.NOT_FOUND,
     description: 'Hotel not found or not approved',
   })
-  findOne(@Param('slug') slug: string) {
-    return this.hotelsService.findPublicOne(slug);
+  findOne(@Param('slug') slug: string, @Query() query: QueryHotelDetailDto) {
+    return this.hotelsService.findPublicOne(slug, query.include === 'images');
   }
 
   @Get(':slug/amenities')

@@ -26,6 +26,7 @@ import { Roles } from '../../common/decorators/role.decorator.js';
 import { RoleEnum } from '../../common/enums/roles.enum.js';
 import type { RequestWithUser } from '../../common/types/request-with-user.type.js';
 import { CreateHotelDto } from './dto/create-hotel.dto.js';
+import { QueryHotelDetailDto } from './dto/query-hotel-detail.dto.js';
 import { QueryPartnerHotelDto } from './dto/query-partner-hotel.dto.js';
 import { UpdateHotelAmenitiesDto } from './dto/update-hotel-amenities.dto.js';
 import { UpdateHotelDto } from './dto/update-hotel.dto.js';
@@ -94,9 +95,14 @@ export class HotelsController {
   })
   findMineOne(
     @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: QueryHotelDetailDto,
     @Req() request: RequestWithUser,
   ) {
-    return this.hotelsService.findMineOne(id, request.user);
+    return this.hotelsService.findMineOne(
+      id,
+      request.user,
+      query.include === 'images',
+    );
   }
 
   @Patch(':id')

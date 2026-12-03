@@ -1,5 +1,7 @@
-import { Column, Entity, Index } from 'typeorm';
+import { Column, Entity, Index, OneToMany } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity.js';
+import { AmenityEntity } from '../../amenities/entities/amenity.entity.js';
+import type { Relation } from 'typeorm';
 
 @Entity('amenity_categories')
 @Index('IDX_amenity_categories_slug_active', ['slug'], {
@@ -21,4 +23,7 @@ export class CategoryEntity extends BaseEntity {
 
   @Column({ type: 'int' })
   display_order!: number;
+
+  @OneToMany(() => AmenityEntity, (amenity) => amenity.category)
+  amenities!: Relation<AmenityEntity[]>;
 }

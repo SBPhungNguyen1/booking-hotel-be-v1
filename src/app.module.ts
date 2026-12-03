@@ -13,6 +13,7 @@ import { RedisModule } from './modules/redis/redis.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { PartnersModule } from './modules/partners/partners.module.js';
 import { CategoriesModule } from './modules/categories/categories.module.js';
+import { AmenitiesModule } from './modules/amenities/amenities.module.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
@@ -56,6 +57,7 @@ const __dirname = dirname(__filename);
     RedisModule,
     PartnersModule,
     CategoriesModule,
+    AmenitiesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

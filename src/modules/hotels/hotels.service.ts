@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Not, QueryFailedError, Repository } from 'typeorm';
+import { In, Not, QueryFailedError, Repository } from 'typeorm';
 import type { EntityManager, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 
 import { PaginationResult } from '../../common/base/interface/pagination-result.interface.js';
@@ -14,6 +14,8 @@ import { HotelStatus } from '../../common/enums/hotel-status.enum.js';
 import { RoleEnum } from '../../common/enums/roles.enum.js';
 import type { AuthenticatedUser } from '../../common/types/request-with-user.type.js';
 import { AmenityEntity } from '../amenities/entities/amenity.entity.js';
+import { HotelImageResponseDto } from '../hotel-images/dto/hotel-image-response.dto.js';
+import { HotelImageEntity } from '../hotel-images/entities/hotel-image.entity.js';
 import { PartnerEntity } from '../partners/entities/partner.entity.js';
 import { CreateHotelDto } from './dto/create-hotel.dto.js';
 import { QueryAdminHotelDto } from './dto/query-admin-hotel.dto.js';
@@ -40,8 +42,10 @@ type PublicHotelView = Omit<
   | 'rejection_reason'
   | 'deleted_at'
   | 'amenities'
+  | 'images'
 > & {
   amenities?: AmenityEntity[];
+  images?: HotelImageResponseDto[];
 };
 
 function isUniqueViolation(error: unknown): boolean {
@@ -67,6 +71,9 @@ export class HotelsService {
 
     @InjectRepository(AmenityEntity)
     private readonly amenityRepo: Repository<AmenityEntity>,
+
+    @InjectRepository(HotelImageEntity)
+    private readonly imageRepo: Repository<HotelImageEntity>,
   ) {}
 
   private hasRole(requester: Requester, role: RoleEnum): boolean {
@@ -410,6 +417,75 @@ export class HotelsService {
     return amenities;
   }
 
+  private includeImages(include?: string): boolean {
+    return include === 'images';
+  }
+
+  private async loadImagesForHotels(
+    hotelIds: string[],
+  ): Promise<Map<string, HotelImageEntity[]>> {
+    if (hotelIds.length === 0) {
+      return new Map();
+    }
+
+    const images = await this.imageRepo.find({
+      where: { hotel_id: In(hotelIds) },
+      order: { display_order: 'ASC' },
+      select: {
+        id: true,
+        hotel_id: true,
+        image_url: true,
+        is_thumbnail: true,
+        display_order: true,
+      },
+    });
+
+    const imagesByHotel = new Map<string, HotelImageEntity[]>();
+
+    for (const image of images) {
+      const hotelImages = imagesByHotel.get(image.hotel_id);
+
+      if (hotelImages) {
+        hotelImages.push(image);
+      } else {
+        imagesByHotel.set(image.hotel_id, [image]);
+      }
+    }
+
+    return imagesByHotel;
+  }
+
+  // Loads the relation in one extra query instead of joining one-to-many in the
+  // paginated query, which would duplicate hotel rows.
+  private async attachImages(
+    hotels: HotelEntity[],
+    includeImages: boolean,
+  ): Promise<void> {
+    if (!includeImages || hotels.length === 0) {
+      return;
+    }
+
+    const imagesByHotel = await this.loadImagesForHotels(
+      hotels.map((hotel) => hotel.id),
+    );
+
+    for (const hotel of hotels) {
+      hotel.images = imagesByHotel.get(hotel.id) ?? [];
+    }
+  }
+
+  private async attachImagesToHotel(
+    hotel: HotelEntity,
+    includeImages: boolean,
+  ): Promise<void> {
+    if (!includeImages) {
+      return;
+    }
+
+    hotel.images =
+      (await this.loadImagesForHotels([hotel.id])).get(hotel.id) ?? [];
+  }
+
   private toPublicHotel(hotel: HotelEntity): PublicHotelView {
     const view: PublicHotelView = {
       id: hotel.id,
@@ -435,6 +511,12 @@ export class HotelsService {
     if (hotel.amenities) {
       view.amenities = hotel.amenities.filter((amenity) =>
         Boolean(amenity.category),
+      );
+    }
+
+    if (hotel.images) {
+      view.images = hotel.images.map((image) =>
+        HotelImageResponseDto.fromEntity(image),
       );
     }
 
@@ -500,11 +582,22 @@ export class HotelsService {
 
     const { page, limit } = this.paginationParams(query);
 
-    return this.paginate(qb, page, limit);
+    const result = await this.paginate(qb, page, limit);
+    await this.attachImages(result.items, this.includeImages(query.include));
+
+    return result;
   }
 
-  async findMineOne(id: string, requester: Requester): Promise<HotelEntity> {
-    return this.findOwnedHotel(id, requester, true);
+  async findMineOne(
+    id: string,
+    requester: Requester,
+    includeImages = false,
+  ): Promise<HotelEntity> {
+    const hotel = await this.findOwnedHotel(id, requester, true);
+
+    await this.attachImagesToHotel(hotel, includeImages);
+
+    return hotel;
   }
 
   async update(
@@ -699,13 +792,24 @@ export class HotelsService {
 
     const { page, limit } = this.paginationParams(query);
 
-    return this.paginate(qb, page, limit);
+    const result = await this.paginate(qb, page, limit);
+    await this.attachImages(result.items, this.includeImages(query.include));
+
+    return result;
   }
 
-  async adminFindOne(id: string, requester: Requester): Promise<HotelEntity> {
+  async adminFindOne(
+    id: string,
+    requester: Requester,
+    includeImages = false,
+  ): Promise<HotelEntity> {
     this.assertAdminRole(requester);
 
-    return this.findHotelById(id);
+    const hotel = await this.findHotelById(id);
+
+    await this.attachImagesToHotel(hotel, includeImages);
+
+    return hotel;
   }
 
   async approve(id: string, requester: Requester): Promise<HotelEntity> {
@@ -759,8 +863,6 @@ export class HotelsService {
     return this.saveHotel(hotel);
   }
 
-  // The status model does not persist the previous status. A suspended hotel
-  // was approved before suspension, so restoring returns it to APPROVED.
   async restore(id: string, requester: Requester): Promise<HotelEntity> {
     this.assertAdminRole(requester);
 
@@ -790,6 +892,7 @@ export class HotelsService {
     const { page, limit } = this.paginationParams(query);
 
     const result = await this.paginate(qb, page, limit);
+    await this.attachImages(result.items, this.includeImages(query.include));
 
     return {
       items: result.items.map((hotel) => this.toPublicHotel(hotel)),
@@ -797,7 +900,10 @@ export class HotelsService {
     };
   }
 
-  async findPublicOne(slug: string): Promise<PublicHotelView> {
+  async findPublicOne(
+    slug: string,
+    includeImages = false,
+  ): Promise<PublicHotelView> {
     const hotel = await this.hotelRepo
       .createQueryBuilder('hotel')
       .leftJoinAndSelect(
@@ -817,6 +923,8 @@ export class HotelsService {
     if (!hotel) {
       throw new NotFoundException('Hotel not found');
     }
+
+    await this.attachImagesToHotel(hotel, includeImages);
 
     return this.toPublicHotel(hotel);
   }

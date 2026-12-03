@@ -10,6 +10,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { HotelStatus } from '../../common/enums/hotel-status.enum.js';
 import { RoleEnum } from '../../common/enums/roles.enum.js';
 import { AmenityEntity } from '../amenities/entities/amenity.entity.js';
+import { HotelImageEntity } from '../hotel-images/entities/hotel-image.entity.js';
 import { PartnerEntity } from '../partners/entities/partner.entity.js';
 import type { CreateHotelDto } from './dto/create-hotel.dto.js';
 import type { QueryAdminHotelDto } from './dto/query-admin-hotel.dto.js';
@@ -120,6 +121,20 @@ const makeHotel = (overrides: Partial<HotelEntity> = {}): HotelEntity =>
     ...overrides,
   }) as HotelEntity;
 
+const makeHotelImage = (
+  overrides: Partial<HotelImageEntity> = {},
+): HotelImageEntity =>
+  ({
+    id: 'image-1',
+    hotel_id: 'hotel-1',
+    image_url: 'https://example.com/image-1.jpg',
+    is_thumbnail: true,
+    display_order: 0,
+    created_at: new Date('2026-01-01T00:00:00.000Z'),
+    updated_at: new Date('2026-01-01T00:00:00.000Z'),
+    ...overrides,
+  }) as HotelImageEntity;
+
 const validCreateDto = (): CreateHotelDto => ({
   name: 'Sunrise Hotel',
   slug: 'sunrise-hotel',
@@ -172,6 +187,10 @@ describe('HotelsService', () => {
 
   const amenityRepo = {
     createQueryBuilder: vi.fn(() => publicAmenityQueryBuilder),
+  };
+
+  const imageRepo = {
+    find: vi.fn(),
   };
 
   const hotelTxRepo = {
@@ -238,6 +257,8 @@ describe('HotelsService', () => {
 
     partnerRepo.findOne.mockResolvedValue(partner);
 
+    imageRepo.find.mockResolvedValue([]);
+
     hotelTxRepo.findOne.mockResolvedValue(makeHotel({ amenities: [amenity1] }));
     hotelTxRepo.save.mockImplementation(async (item: HotelEntity) => item);
 
@@ -247,6 +268,7 @@ describe('HotelsService', () => {
         { provide: getRepositoryToken(HotelEntity), useValue: hotelRepo },
         { provide: getRepositoryToken(PartnerEntity), useValue: partnerRepo },
         { provide: getRepositoryToken(AmenityEntity), useValue: amenityRepo },
+        { provide: getRepositoryToken(HotelImageEntity), useValue: imageRepo },
       ],
     }).compile();
 
@@ -386,6 +408,36 @@ describe('HotelsService', () => {
         { status: HotelStatus.DRAFT },
       );
     });
+
+    it('does not load images unless they are requested', async () => {
+      const result = await service.findMine(
+        { page: 1, limit: 10 } as QueryPartnerHotelDto,
+        requester,
+      );
+
+      expect(imageRepo.find).not.toHaveBeenCalled();
+      expect(result.items[0].images).toBeUndefined();
+    });
+
+    it('loads the images of the page in one query when requested', async () => {
+      const images = [
+        makeHotelImage(),
+        makeHotelImage({ id: 'image-2', display_order: 1 }),
+      ];
+      imageRepo.find.mockResolvedValueOnce(images);
+
+      const result = await service.findMine(
+        {
+          page: 1,
+          limit: 10,
+          include: 'images',
+        } as QueryPartnerHotelDto,
+        requester,
+      );
+
+      expect(imageRepo.find).toHaveBeenCalledTimes(1);
+      expect(result.items[0].images).toEqual(images);
+    });
   });
 
   describe('findMineOne', () => {
@@ -405,6 +457,16 @@ describe('HotelsService', () => {
       await expect(
         service.findMineOne('hotel-2', requester),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('loads images for the partner hotel when requested', async () => {
+      const image = makeHotelImage();
+      imageRepo.find.mockResolvedValueOnce([image]);
+
+      const result = await service.findMineOne('hotel-1', requester, true);
+
+      expect(imageRepo.find).toHaveBeenCalledTimes(1);
+      expect(result.images).toEqual([image]);
     });
   });
 
@@ -639,6 +701,17 @@ describe('HotelsService', () => {
         { partner_id: 'partner-1' },
       );
     });
+
+    it('includes images on admin detail when requested', async () => {
+      const image = makeHotelImage();
+      hotelRepo.findOne.mockResolvedValueOnce(hotel);
+      imageRepo.find.mockResolvedValueOnce([image]);
+
+      const result = await service.adminFindOne('hotel-1', admin, true);
+
+      expect(imageRepo.find).toHaveBeenCalledTimes(1);
+      expect(result.images).toEqual([image]);
+    });
   });
 
   describe('public discovery', () => {
@@ -663,6 +736,79 @@ describe('HotelsService', () => {
       expect(result.items[0]).not.toHaveProperty('approved_at');
       expect(result.items[0]).not.toHaveProperty('partner_id');
       expect(result.items[0].name).toBe('Sunrise Hotel');
+    });
+
+    it('does not load images when they are not requested', async () => {
+      hotelQueryBuilder.getManyAndCount.mockResolvedValueOnce([
+        [approvedHotel],
+        1,
+      ]);
+
+      await service.findPublicAll({
+        page: 1,
+        limit: 10,
+      } as QueryHotelDto);
+
+      expect(imageRepo.find).not.toHaveBeenCalled();
+    });
+
+    it('includes only public image fields when requested', async () => {
+      const image = makeHotelImage();
+      hotelQueryBuilder.getManyAndCount.mockResolvedValueOnce([
+        [approvedHotel],
+        1,
+      ]);
+      imageRepo.find.mockResolvedValueOnce([image]);
+
+      const result = await service.findPublicAll({
+        page: 1,
+        limit: 10,
+        include: 'images',
+      } as QueryHotelDto);
+
+      expect(imageRepo.find).toHaveBeenCalledTimes(1);
+      expect(result.items[0].images).toEqual([
+        {
+          id: 'image-1',
+          image_url: 'https://example.com/image-1.jpg',
+          is_thumbnail: true,
+          display_order: 0,
+        },
+      ]);
+      expect(result.items[0].images?.[0]).not.toHaveProperty('hotel_id');
+    });
+
+    it('keeps pagination metadata and loads one image query per page', async () => {
+      const secondHotel = makeHotel({ id: 'hotel-2' });
+      hotelQueryBuilder.getManyAndCount.mockResolvedValueOnce([
+        [approvedHotel, secondHotel],
+        5,
+      ]);
+      imageRepo.find.mockResolvedValueOnce([
+        makeHotelImage(),
+        makeHotelImage({
+          id: 'image-2',
+          hotel_id: 'hotel-2',
+          display_order: 1,
+        }),
+      ]);
+
+      const result = await service.findPublicAll({
+        page: 2,
+        limit: 2,
+        include: 'images',
+      } as QueryHotelDto);
+
+      expect(hotelQueryBuilder.skip).toHaveBeenCalledWith(2);
+      expect(hotelQueryBuilder.take).toHaveBeenCalledWith(2);
+      expect(result.meta).toEqual({
+        page: 2,
+        limit: 2,
+        total: 5,
+        total_pages: 3,
+      });
+      expect(result.items).toHaveLength(2);
+      expect(imageRepo.find).toHaveBeenCalledTimes(1);
     });
 
     it('applies public search and filters', async () => {
@@ -723,6 +869,36 @@ describe('HotelsService', () => {
       expect(result.name).toBe('Sunrise Hotel');
       expect(result).not.toHaveProperty('rejection_reason');
       expect(result.amenities).toEqual([amenity1]);
+    });
+
+    it('includes images on the hotel detail only when requested', async () => {
+      hotelQueryBuilder.getOne.mockResolvedValueOnce(
+        makeHotel({ status: HotelStatus.APPROVED, amenities: [amenity1] }),
+      );
+      imageRepo.find.mockResolvedValueOnce([makeHotelImage()]);
+
+      const result = await service.findPublicOne('sunrise-hotel', true);
+
+      expect(imageRepo.find).toHaveBeenCalledTimes(1);
+      expect(result.images).toEqual([
+        {
+          id: 'image-1',
+          image_url: 'https://example.com/image-1.jpg',
+          is_thumbnail: true,
+          display_order: 0,
+        },
+      ]);
+    });
+
+    it('does not load images on the hotel detail unless requested', async () => {
+      hotelQueryBuilder.getOne.mockResolvedValueOnce(
+        makeHotel({ status: HotelStatus.APPROVED, amenities: [amenity1] }),
+      );
+
+      const result = await service.findPublicOne('sunrise-hotel');
+
+      expect(imageRepo.find).not.toHaveBeenCalled();
+      expect(result.images).toBeUndefined();
     });
 
     it('hides amenities whose category was soft deleted', async () => {

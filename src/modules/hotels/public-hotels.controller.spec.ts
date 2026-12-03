@@ -44,9 +44,21 @@ describe('PublicHotelsController', () => {
   });
 
   it('delegates findOne by slug to the service', async () => {
-    await controller.findOne('sunrise-hotel');
+    await controller.findOne('sunrise-hotel', {});
 
-    expect(hotelsService.findPublicOne).toHaveBeenCalledWith('sunrise-hotel');
+    expect(hotelsService.findPublicOne).toHaveBeenCalledWith(
+      'sunrise-hotel',
+      false,
+    );
+  });
+
+  it('requests images from the service when include=images is used', async () => {
+    await controller.findOne('sunrise-hotel', { include: 'images' });
+
+    expect(hotelsService.findPublicOne).toHaveBeenCalledWith(
+      'sunrise-hotel',
+      true,
+    );
   });
 
   it('delegates findAmenities by slug to the service', async () => {

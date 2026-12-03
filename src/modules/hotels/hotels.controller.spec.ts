@@ -71,11 +71,22 @@ describe('HotelsController', () => {
   });
 
   it('delegates findMineOne with the authenticated user', async () => {
-    await controller.findMineOne('hotel-1', request);
+    await controller.findMineOne('hotel-1', {}, request);
 
     expect(hotelsService.findMineOne).toHaveBeenCalledWith(
       'hotel-1',
       request.user,
+      false,
+    );
+  });
+
+  it('requests images for a partner hotel when include=images is used', async () => {
+    await controller.findMineOne('hotel-1', { include: 'images' }, request);
+
+    expect(hotelsService.findMineOne).toHaveBeenCalledWith(
+      'hotel-1',
+      request.user,
+      true,
     );
   });
 

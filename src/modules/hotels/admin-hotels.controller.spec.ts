@@ -60,11 +60,22 @@ describe('AdminHotelsController', () => {
   });
 
   it('delegates findOne with the authenticated admin', async () => {
-    await controller.findOne('hotel-1', request);
+    await controller.findOne('hotel-1', {}, request);
 
     expect(hotelsService.adminFindOne).toHaveBeenCalledWith(
       'hotel-1',
       request.user,
+      false,
+    );
+  });
+
+  it('requests images for an admin hotel when include=images is used', async () => {
+    await controller.findOne('hotel-1', { include: 'images' }, request);
+
+    expect(hotelsService.adminFindOne).toHaveBeenCalledWith(
+      'hotel-1',
+      request.user,
+      true,
     );
   });
 

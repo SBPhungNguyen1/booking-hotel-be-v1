@@ -1,7 +1,8 @@
-import { Column, Entity, JoinColumn, ManyToOne } from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToMany, ManyToOne } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity.js';
 import { CategoryEntity } from '../../categories/entities/category.entity.js';
 import type { Relation } from 'typeorm';
+import { HotelEntity } from '../../hotels/entities/hotel.entity.js';
 
 @Entity('amenities')
 export class AmenityEntity extends BaseEntity {
@@ -26,4 +27,7 @@ export class AmenityEntity extends BaseEntity {
 
   @Column({ type: 'varchar' })
   icon!: string;
+
+  @ManyToMany(() => HotelEntity, (hotel) => hotel.amenities)
+  hotels!: Relation<HotelEntity[]>;
 }

@@ -1,0 +1,59 @@
+import { Controller, Get, HttpStatus, Param, Query } from '@nestjs/common';
+import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+
+import { Public } from '../../common/decorators/public.decorator.js';
+import { AmenityEntity } from '../amenities/entities/amenity.entity.js';
+import { QueryHotelDto } from './dto/query-hotel.dto.js';
+import { HotelEntity } from './entities/hotel.entity.js';
+import { HotelsService } from './hotels.service.js';
+
+@ApiTags('Public Hotels')
+@Public()
+@Controller('hotels')
+export class PublicHotelsController {
+  constructor(private readonly hotelsService: HotelsService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'List and search approved hotels' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description:
+      'Paginated approved hotels, returned in data.items with data.meta',
+    type: HotelEntity,
+  })
+  findAll(@Query() query: QueryHotelDto) {
+    return this.hotelsService.findPublicAll(query);
+  }
+
+  @Get(':slug')
+  @ApiOperation({ summary: 'Get an approved hotel by slug' })
+  @ApiParam({ name: 'slug', description: 'Hotel slug' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Approved hotel with active amenities',
+    type: HotelEntity,
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Hotel not found or not approved',
+  })
+  findOne(@Param('slug') slug: string) {
+    return this.hotelsService.findPublicOne(slug);
+  }
+
+  @Get(':slug/amenities')
+  @ApiOperation({ summary: 'List active amenities of an approved hotel' })
+  @ApiParam({ name: 'slug', description: 'Hotel slug' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Active amenities of the hotel',
+    type: [AmenityEntity],
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Hotel not found or not approved',
+  })
+  findAmenities(@Param('slug') slug: string) {
+    return this.hotelsService.findPublicAmenities(slug);
+  }
+}

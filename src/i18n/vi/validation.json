@@ -21,5 +21,20 @@
     "imageUrl": "image_url phải là URL HTTP(S) hợp lệ",
     "checkInTime": "check_in_time phải có định dạng HH:mm hoặc HH:mm:ss hợp lệ",
     "checkOutTime": "check_out_time phải có định dạng HH:mm hoặc HH:mm:ss hợp lệ"
+  },
+  "room": {
+    "currency": "currency phải là mã tiền tệ gồm 3 ký tự"
+  },
+  "roomImage": {
+    "imageUrl": "image_url phải là URL HTTP(S) hợp lệ",
+    "displayOrder": "display_order phải là số nguyên không âm"
+  },
+  "roomInventory": {
+    "date": "date phải là ngày thực tế hợp lệ theo định dạng YYYY-MM-DD",
+    "startDate": "start_date phải là ngày thực tế hợp lệ theo định dạng YYYY-MM-DD",
+    "endDate": "end_date phải là ngày thực tế hợp lệ theo định dạng YYYY-MM-DD",
+    "totalRooms": "total_rooms phải là số nguyên không âm",
+    "reservedRooms": "reserved_rooms không thể được đối tác thay đổi và phải bằng 0",
+    "pricePerNight": "price_per_night phải là chuỗi số thập phân không âm với tối đa 2 chữ số thập phân"
   }
 }

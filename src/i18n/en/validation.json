@@ -21,5 +21,20 @@
     "imageUrl": "image_url must be a valid HTTP(S) URL",
     "checkInTime": "check_in_time must be a valid HH:mm or HH:mm:ss time",
     "checkOutTime": "check_out_time must be a valid HH:mm or HH:mm:ss time"
+  },
+  "room": {
+    "currency": "currency must be a 3-letter currency code"
+  },
+  "roomImage": {
+    "imageUrl": "image_url must be a valid HTTP(S) URL",
+    "displayOrder": "display_order must be a non-negative integer"
+  },
+  "roomInventory": {
+    "date": "date must be a real calendar date in YYYY-MM-DD format",
+    "startDate": "start_date must be a real calendar date in YYYY-MM-DD format",
+    "endDate": "end_date must be a real calendar date in YYYY-MM-DD format",
+    "totalRooms": "total_rooms must be a non-negative integer",
+    "reservedRooms": "reserved_rooms cannot be modified by partners and must be 0",
+    "pricePerNight": "price_per_night must be a non-negative decimal string with at most 2 decimal places"
   }
 }

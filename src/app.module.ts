@@ -22,6 +22,7 @@ import {
   JsonI18nLoader,
 } from '@nestjs/i18n';
 import { RoomImagesModule } from './modules/room-images/room-images.module.js';
+import { RoomsModule } from './modules/rooms/rooms.module.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
@@ -77,6 +78,7 @@ const __dirname = dirname(__filename);
     HotelsModule,
     HotelImagesModule,
     RoomImagesModule,
+    RoomsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

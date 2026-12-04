@@ -73,5 +73,10 @@
     "notFound": "Không tìm thấy ảnh khách sạn",
     "manageForbidden": "Chỉ đối tác và quản trị viên mới có thể quản lý ảnh khách sạn",
     "thumbnailConflict": "Một ảnh khác đã được đặt làm ảnh đại diện khách sạn"
+  },
+  "room": {
+    "notFound": "Không tìm thấy loại phòng",
+    "manageRequiresPartner": "Chỉ đối tác mới có thể quản lý loại phòng",
+    "hotelNotEditable": "Không thể chỉnh sửa loại phòng khi khách sạn đang ở trạng thái {status}"
   }
 }

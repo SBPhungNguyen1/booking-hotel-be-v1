@@ -16,6 +16,7 @@ import { UserEntity } from '../../users/entities/user.entity.js';
 import { HotelStatus } from '../../../common/enums/hotel-status.enum.js';
 import { AmenityEntity } from '../../amenities/entities/amenity.entity.js';
 import { HotelImageEntity } from '../../hotel-images/entities/hotel-image.entity.js';
+import { RoomEntity } from '../../rooms/entities/room.entity.js';
 
 @Entity('hotels')
 export class HotelEntity extends BaseEntity {
@@ -111,4 +112,8 @@ export class HotelEntity extends BaseEntity {
   // images
   @OneToMany(() => HotelImageEntity, (hotelImage) => hotelImage.hotel)
   images!: Relation<HotelImageEntity[]>;
+
+  // rooms
+  @OneToMany(() => RoomEntity, (room) => room.hotel)
+  rooms!: Relation<RoomEntity[]>;
 }

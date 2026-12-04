@@ -21,5 +21,8 @@
     "imageUrl": "image_url must be a valid HTTP(S) URL",
     "checkInTime": "check_in_time must be a valid HH:mm or HH:mm:ss time",
     "checkOutTime": "check_out_time must be a valid HH:mm or HH:mm:ss time"
+  },
+  "room": {
+    "currency": "currency must be a 3-letter currency code"
   }
 }

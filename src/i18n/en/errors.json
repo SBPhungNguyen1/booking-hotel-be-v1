@@ -73,5 +73,10 @@
     "notFound": "Hotel image not found",
     "manageForbidden": "Only partners and administrators can manage hotel images",
     "thumbnailConflict": "Another image was set as the hotel thumbnail"
+  },
+  "room": {
+    "notFound": "Room type not found",
+    "manageRequiresPartner": "Only partners can manage room types",
+    "hotelNotEditable": "Cannot modify room types while the hotel is in {status} status"
   }
 }

@@ -21,5 +21,8 @@
     "imageUrl": "image_url phải là URL HTTP(S) hợp lệ",
     "checkInTime": "check_in_time phải có định dạng HH:mm hoặc HH:mm:ss hợp lệ",
     "checkOutTime": "check_out_time phải có định dạng HH:mm hoặc HH:mm:ss hợp lệ"
+  },
+  "room": {
+    "currency": "currency phải là mã tiền tệ gồm 3 ký tự"
   }
 }

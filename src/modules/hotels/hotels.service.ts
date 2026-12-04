@@ -42,6 +42,7 @@ type PublicHotelView = Omit<
   | 'deleted_at'
   | 'amenities'
   | 'images'
+  | 'rooms'
 > & {
   amenities?: AmenityEntity[];
   images?: HotelImageResponseDto[];

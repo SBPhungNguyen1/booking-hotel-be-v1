@@ -56,6 +56,40 @@ export function isValidCalendarDate(value: string): boolean {
   return parseCalendarDate(value) !== null;
 }
 
+/**
+ * Returns today's calendar date in the given business timezone as a plain
+ * YYYY-MM-DD string. Using Intl parts avoids constructing a Date from a date
+ * string and therefore avoids any UTC/local day shift.
+ */
+export function todayInTimeZone(
+  timeZone: string,
+  now: Date = new Date(),
+): string {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+
+  const parts = new Map(
+    formatter
+      .formatToParts(now)
+      .filter((part) => part.type !== 'literal')
+      .map((part) => [part.type, part.value]),
+  );
+
+  const year = parts.get('year');
+  const month = parts.get('month');
+  const day = parts.get('day');
+
+  if (!year || !month || !day) {
+    throw new RangeError(`Could not resolve today in timezone ${timeZone}`);
+  }
+
+  return `${year}-${month}-${day}`;
+}
+
 export function formatCalendarDate(parts: CalendarDateParts): string {
   return [
     String(parts.year).padStart(4, '0'),

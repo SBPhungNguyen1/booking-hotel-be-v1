@@ -36,5 +36,23 @@
     "totalRooms": "total_rooms must be a non-negative integer",
     "reservedRooms": "reserved_rooms cannot be modified by partners and must be 0",
     "pricePerNight": "price_per_night must be a non-negative decimal string with at most 2 decimal places"
+  },
+  "booking": {
+    "checkInDate": "check_in_date must be a real calendar date in YYYY-MM-DD format",
+    "checkOutDate": "check_out_date must be a real calendar date in YYYY-MM-DD format",
+    "adults": "adults must be a positive integer",
+    "children": "children must be a non-negative integer",
+    "guestName": "guest_name must be at most 150 characters",
+    "guestEmail": "guest_email must be at most 255 characters",
+    "guestPhone": "guest_phone must be a valid phone number with 6 to 20 characters",
+    "specialRequests": "special_requests must be at most 2000 characters",
+    "items": "items must contain at least one booking item",
+    "duplicateRoomType": "items must not contain the same room_type_id more than once",
+    "statusReason": "reason must be between 1 and 1000 characters"
+  },
+  "bookingItem": {
+    "quantity": "quantity must be a positive integer",
+    "adults": "adults must be a positive integer",
+    "children": "children must be a non-negative integer"
   }
 }

@@ -12,6 +12,7 @@ import type { Relation } from 'typeorm';
 import { UserTokenEntity } from '../../auth/entities/auth.entity.js';
 import { OAuthAccountEntity } from '../../auth/entities/oauth-account.entity.js';
 import { PartnerEntity } from '../../partners/entities/partner.entity.js';
+import { BookingEntity } from '../../bookings/entities/booking.entity.js';
 
 @Entity('users')
 export class UserEntity extends BaseEntity {
@@ -59,4 +60,8 @@ export class UserEntity extends BaseEntity {
   // partner
   @OneToOne(() => PartnerEntity, (partner) => partner.user)
   partner_profile?: Relation<PartnerEntity>;
+
+  // bookings
+  @OneToMany(() => BookingEntity, (booking) => booking.customer)
+  bookings!: Relation<BookingEntity[]>;
 }

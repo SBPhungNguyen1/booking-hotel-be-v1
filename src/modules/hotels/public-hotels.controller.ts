@@ -5,6 +5,7 @@ import { Public } from '../../common/decorators/public.decorator.js';
 import { AmenityEntity } from '../amenities/entities/amenity.entity.js';
 import { QueryHotelDetailDto } from './dto/query-hotel-detail.dto.js';
 import { QueryHotelDto } from './dto/query-hotel.dto.js';
+import { SearchHotelsDto } from './dto/search-hotels.dto.js';
 import { HotelEntity } from './entities/hotel.entity.js';
 import { HotelsService } from './hotels.service.js';
 
@@ -24,6 +25,23 @@ export class PublicHotelsController {
   })
   findAll(@Query() query: QueryHotelDto) {
     return this.hotelsService.findPublicAll(query);
+  }
+
+  // Declared before :slug so "search" is not treated as a hotel slug.
+  @Get('search')
+  @ApiOperation({
+    summary: 'Search approved hotels by stay requirements',
+    description:
+      'Accepts the normal hotel filters plus check_in_date, check_out_date, adults, children, rooms, min_price and max_price. ' +
+      'Check-out date is exclusive. When dates are supplied only hotels with enough open inventory for every night are returned.',
+  })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description:
+      'Paginated approved hotels, returned in data.items with data.meta',
+  })
+  search(@Query() query: SearchHotelsDto) {
+    return this.hotelsService.searchAvailable(query);
   }
 
   @Get(':slug')

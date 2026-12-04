@@ -3,6 +3,7 @@ import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,10 @@ import {
 import { RoomImagesModule } from './modules/room-images/room-images.module.js';
 import { RoomsModule } from './modules/rooms/rooms.module.js';
 import { RoomInventoriesModule } from './modules/room-inventories/room-inventories.module.js';
+import { BookingsModule } from './modules/bookings/bookings.module.js';
+import { BookingItemsModule } from './modules/booking-items/booking-items.module.js';
+import { BookingItemNightsModule } from './modules/booking-item-nights/booking-item-nights.module.js';
+import { PaymentsModule } from './modules/payments/payments.module.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
@@ -38,6 +43,7 @@ const __dirname = dirname(__filename);
     //   serviceId: 'booking-hotel',
     // }),
     ConfigModule.forRoot({ isGlobal: true }),
+    ScheduleModule.forRoot(),
     TypeOrmModule.forRootAsync({
       useFactory: (configService: ConfigService) => {
         const timezone = configService.getOrThrow<string>('TZ');
@@ -81,6 +87,10 @@ const __dirname = dirname(__filename);
     RoomImagesModule,
     RoomsModule,
     RoomInventoriesModule,
+    BookingsModule,
+    BookingItemsModule,
+    BookingItemNightsModule,
+    PaymentsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -10,6 +10,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { RoleEnum } from '../../common/enums/roles.enum.js';
 import type { QueryPartnerDto } from './dto/query-partner.dto.js';
 import type { UpdatePartnerDto } from './dto/update-partner.dto.js';
+import { UserEntity } from '../users/entities/user.entity.js';
 import { PartnerEntity } from './entities/partner.entity.js';
 import { PartnersService } from './partners.service.js';
 
@@ -54,6 +55,11 @@ describe('PartnersService', () => {
     createQueryBuilder: vi.fn(() => queryBuilder),
   };
 
+  // adminCreate looks up the target user and its roles.
+  const userRepo = {
+    findOne: vi.fn(),
+  };
+
   beforeEach(async () => {
     vi.clearAllMocks();
 
@@ -83,6 +89,10 @@ describe('PartnersService', () => {
         {
           provide: getRepositoryToken(PartnerEntity),
           useValue: partnerRepo,
+        },
+        {
+          provide: getRepositoryToken(UserEntity),
+          useValue: userRepo,
         },
       ],
     }).compile();

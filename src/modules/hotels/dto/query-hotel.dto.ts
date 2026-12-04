@@ -19,6 +19,7 @@ export const HOTEL_SORT_FIELDS = [
   'district',
   'star_rating',
   'hotel_type',
+  'price',
   'created_at',
   'updated_at',
 ] as const;
@@ -96,7 +97,8 @@ export class QueryHotelDto extends BaseListDto {
   @ApiPropertyOptional({
     enum: [...HOTEL_SORT_FIELDS],
     default: 'created_at',
-    description: 'Sort field; defaults to created_at',
+    description:
+      'Sort field; `price` sorts by the cheapest available night and requires stay dates',
   })
   sort_by: HotelSortField = 'created_at';
 

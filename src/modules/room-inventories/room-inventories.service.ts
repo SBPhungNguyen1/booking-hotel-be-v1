@@ -9,6 +9,7 @@ import { I18nService } from '@nestjs/i18n';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
   Between,
+  In,
   LessThanOrEqual,
   MoreThanOrEqual,
   QueryFailedError,
@@ -24,10 +25,16 @@ import {
   enumerateCalendarDates,
   isValidCalendarDate,
 } from '../../common/utils/calendar-date.util.js';
+import { resolveStayNights } from '../../common/utils/stay-date.util.js';
 import { HotelEntity } from '../hotels/entities/hotel.entity.js';
 import { PartnerEntity } from '../partners/entities/partner.entity.js';
 import { RoomEntity } from '../rooms/entities/room.entity.js';
+import {
+  AvailabilityCheckResponseDto,
+  AvailabilityItemResponseDto,
+} from './dto/availability-check-response.dto.js';
 import { BulkCreateRoomInventoryDto } from './dto/bulk-create-room-inventory.dto.js';
+import { CheckAvailabilityDto } from './dto/check-availability.dto.js';
 import { BulkCreateRoomInventoryResponseDto } from './dto/bulk-create-room-inventory-response.dto.js';
 import { CreateRoomInventoryDto } from './dto/create-room-inventory.dto.js';
 import { PublicRoomAvailabilityResponseDto } from './dto/public-room-availability-response.dto.js';
@@ -598,6 +605,167 @@ export class RoomInventoriesService {
     });
 
     return null;
+  }
+
+  // Read-only lookup used by quote and availability calculations. It never
+  // locks or mutates inventory; booking creation revalidates under a lock.
+  async findForDates(
+    roomTypeId: string,
+    dates: string[],
+  ): Promise<RoomInventoryEntity[]> {
+    if (dates.length === 0) {
+      return [];
+    }
+
+    return this.inventoryRepo.find({
+      where: { room_type_id: roomTypeId, date: In(dates) },
+      order: { date: 'ASC' },
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Aggregate availability check
+  // ---------------------------------------------------------------------------
+
+  // Validates a whole stay for several room types without mutating anything.
+  // Booking creation ignores this result and revalidates under a row lock.
+  async checkAvailability(
+    dto: CheckAvailabilityDto,
+  ): Promise<AvailabilityCheckResponseDto> {
+    if (dto.items.length === 0) {
+      throw new BadRequestException(
+        this.i18n.t('errors.booking.itemsRequired'),
+      );
+    }
+
+    const nights = resolveStayNights(dto.check_in_date, dto.check_out_date);
+
+    if (nights.length === 0) {
+      throw new BadRequestException(
+        this.i18n.t('errors.booking.invalidDateRange'),
+      );
+    }
+
+    const hotel = await this.hotelRepo.findOne({
+      where: { id: dto.hotel_id, status: HotelStatus.APPROVED },
+      select: { id: true },
+    });
+
+    if (!hotel) {
+      throw new NotFoundException(this.i18n.t('errors.hotel.notFound'));
+    }
+
+    const uniqueRoomIds = [
+      ...new Set(dto.items.map((item) => item.room_type_id)),
+    ];
+
+    if (uniqueRoomIds.length !== dto.items.length) {
+      throw new BadRequestException(
+        this.i18n.t('errors.booking.duplicateRoomType'),
+      );
+    }
+
+    const rooms = await this.roomRepo.find({
+      where: {
+        id: In(uniqueRoomIds),
+        hotel_id: hotel.id,
+        is_active: true,
+      },
+    });
+
+    if (rooms.length !== uniqueRoomIds.length) {
+      throw new BadRequestException(
+        this.i18n.t('errors.booking.roomNotEligible'),
+      );
+    }
+
+    const roomById = new Map(rooms.map((room) => [room.id, room]));
+    const items: AvailabilityItemResponseDto[] = [];
+    let isAvailable = true;
+
+    for (const item of dto.items) {
+      const room = roomById.get(item.room_type_id);
+
+      if (!room) {
+        throw new BadRequestException(
+          this.i18n.t('errors.booking.roomNotEligible'),
+        );
+      }
+
+      if (item.adults !== undefined) {
+        const maxAdults = room.max_adults * item.quantity;
+        const maxChildren = room.max_children * item.quantity;
+
+        if (
+          item.adults > maxAdults ||
+          (item.children ?? 0) > maxChildren
+        ) {
+          throw new BadRequestException(
+            this.i18n.t('errors.booking.occupancyExceeded', {
+              args: { room: room.name, maxAdults, maxChildren },
+            }),
+          );
+        }
+      }
+
+      const inventories = await this.findForDates(room.id, nights);
+      const byDate = new Map(
+        inventories.map((inventory) => [inventory.date, inventory]),
+      );
+
+      let itemAvailable = true;
+      let minAvailable = Number.MAX_SAFE_INTEGER;
+
+      const nightBreakdown = nights.map((date) => {
+        const inventory = byDate.get(date);
+        const availableRooms = inventory
+          ? Math.max(0, inventory.total_rooms - inventory.reserved_rooms)
+          : 0;
+        const bookable =
+          inventory !== undefined &&
+          !inventory.is_closed &&
+          availableRooms >= item.quantity;
+
+        if (!bookable) {
+          itemAvailable = false;
+        }
+
+        minAvailable = Math.min(minAvailable, availableRooms);
+
+        return {
+          date,
+          has_inventory: inventory !== undefined,
+          is_closed: inventory?.is_closed ?? false,
+          available_rooms: availableRooms,
+          price_per_night: inventory?.price_per_night ?? null,
+          is_bookable: bookable,
+        };
+      });
+
+      if (!itemAvailable) {
+        isAvailable = false;
+      }
+
+      items.push({
+        room_type_id: room.id,
+        room_name: room.name,
+        quantity: item.quantity,
+        is_available: itemAvailable,
+        available_rooms:
+          minAvailable === Number.MAX_SAFE_INTEGER ? 0 : minAvailable,
+        nights: nightBreakdown,
+      });
+    }
+
+    return {
+      hotel_id: hotel.id,
+      check_in_date: dto.check_in_date,
+      check_out_date: dto.check_out_date,
+      nights: nights.length,
+      currency: rooms[0].currency,
+      is_available: isAvailable,
+      items,
+    };
   }
 
   // ---------------------------------------------------------------------------

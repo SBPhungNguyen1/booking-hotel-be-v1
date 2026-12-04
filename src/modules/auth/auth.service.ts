@@ -7,6 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { I18nService } from '@nestjs/i18n';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'node:crypto';
@@ -59,6 +60,8 @@ export class AuthService {
     private readonly jwtService: JwtService,
 
     private readonly configService: ConfigService,
+
+    private readonly i18n: I18nService,
   ) {}
 
   async login(loginDto: LoginDto) {
@@ -75,7 +78,9 @@ export class AuthService {
       !user?.password_hash ||
       !(await comparePassword(loginDto.password, user.password_hash))
     ) {
-      throw new UnauthorizedException('Invalid email or password');
+      throw new UnauthorizedException(
+        this.i18n.t('errors.auth.invalidCredentials'),
+      );
     }
 
     return this.createLoginSession(user);
@@ -121,7 +126,9 @@ export class AuthService {
     } = registerDto;
 
     if (password !== confirm_password) {
-      throw new BadRequestException('The passwords do not match');
+      throw new BadRequestException(
+        this.i18n.t('errors.auth.passwordsDoNotMatch'),
+      );
     }
 
     const normalizedEmail = email.toLowerCase().trim();
@@ -131,7 +138,7 @@ export class AuthService {
     });
 
     if (exist) {
-      throw new ConflictException('This email is already in use');
+      throw new ConflictException(this.i18n.t('errors.auth.emailInUse'));
     }
 
     const role = await this.roleRepo.findOne({
@@ -139,7 +146,7 @@ export class AuthService {
     });
 
     if (!role) {
-      throw new BadRequestException('The selected role does not exist');
+      throw new BadRequestException(this.i18n.t('errors.auth.roleNotFound'));
     }
 
     const password_hash = await hashPassword(password);
@@ -166,7 +173,9 @@ export class AuthService {
         secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
       });
     } catch {
-      throw new UnauthorizedException('Invalid or expired refresh token');
+      throw new UnauthorizedException(
+        this.i18n.t('errors.auth.invalidRefreshToken'),
+      );
     }
 
     const tokenHash = hashToken(refresh_token);
@@ -181,15 +190,21 @@ export class AuthService {
       });
 
       if (!storedToken) {
-        throw new UnauthorizedException('Invalid refresh token');
+        throw new UnauthorizedException(
+          this.i18n.t('errors.auth.refreshTokenNotFound'),
+        );
       }
 
       if (storedToken.revoked_at) {
-        throw new UnauthorizedException('Refresh token has been revoked');
+        throw new UnauthorizedException(
+          this.i18n.t('errors.auth.refreshTokenRevoked'),
+        );
       }
 
       if (storedToken.expires_at.getTime() <= Date.now()) {
-        throw new UnauthorizedException('Refresh token has expired');
+        throw new UnauthorizedException(
+          this.i18n.t('errors.auth.refreshTokenExpired'),
+        );
       }
 
       const user = await manager.findOne(UserEntity, {
@@ -198,7 +213,9 @@ export class AuthService {
       });
 
       if (!user || !user.is_active) {
-        throw new UnauthorizedException('User not found or inactive');
+        throw new UnauthorizedException(
+          this.i18n.t('errors.auth.userNotFoundOrInactive'),
+        );
       }
 
       const tokens = await this.generateTokens(this.buildJwtPayload(user));
@@ -229,7 +246,9 @@ export class AuthService {
         secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
       });
     } catch {
-      throw new UnauthorizedException('Invalid or expired refresh token');
+      throw new UnauthorizedException(
+        this.i18n.t('errors.auth.invalidRefreshToken'),
+      );
     }
 
     await this.tokenRepo.update(
@@ -261,7 +280,7 @@ export class AuthService {
       }
     }
 
-    return 'Logged out';
+    return this.i18n.t('auth.loggedOut');
   }
 
   async oauthLogin(profile: OAuthProfile) {
@@ -269,7 +288,7 @@ export class AuthService {
 
     if (!email) {
       throw new UnauthorizedException(
-        'Email is not provided by OAuth provider',
+        this.i18n.t('errors.auth.oauthEmailMissing'),
       );
     }
 
@@ -290,7 +309,9 @@ export class AuthService {
 
     if (oauthAccount) {
       if (!oauthAccount.user.is_active) {
-        throw new UnauthorizedException('User account is inactive');
+        throw new UnauthorizedException(
+          this.i18n.t('errors.auth.accountInactive'),
+        );
       }
 
       return this.createLoginSession(oauthAccount.user);
@@ -313,7 +334,9 @@ export class AuthService {
       });
 
       if (!role) {
-        throw new BadRequestException('Default role is not configured');
+        throw new BadRequestException(
+          this.i18n.t('errors.auth.defaultRoleNotConfigured'),
+        );
       }
 
       user = this.userRepo.create({
@@ -327,7 +350,9 @@ export class AuthService {
 
       user = await this.userRepo.save(user);
     } else if (!user.is_active) {
-      throw new UnauthorizedException('User account is inactive');
+      throw new UnauthorizedException(
+        this.i18n.t('errors.auth.accountInactive'),
+      );
     }
 
     // 4. Link OAuth account to user.
@@ -366,7 +391,9 @@ export class AuthService {
     const roles = user.roles?.map((role) => role.name);
 
     if (!roles?.length) {
-      throw new UnauthorizedException('User roles are not configured');
+      throw new UnauthorizedException(
+        this.i18n.t('errors.auth.rolesNotConfigured'),
+      );
     }
 
     return {
@@ -388,7 +415,7 @@ export class AuthService {
 
     if (!decoded?.exp) {
       throw new InternalServerErrorException(
-        'Refresh token is missing an expiration',
+        this.i18n.t('errors.auth.refreshTokenExpirationMissing'),
       );
     }
 

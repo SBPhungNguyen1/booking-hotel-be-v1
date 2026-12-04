@@ -1,9 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { i18nValidationMessage } from '@nestjs/i18n';
 import { ArrayUnique, IsArray, IsUUID } from 'class-validator';
 
 export class UpdateHotelAmenitiesDto {
   @IsArray()
-  @ArrayUnique({ message: 'amenity_ids must not contain duplicates' })
+  @ArrayUnique({
+    message: i18nValidationMessage('errors.hotel.duplicateAmenityIds'),
+  })
   @IsUUID('4', { each: true })
   @ApiProperty({
     type: [String],

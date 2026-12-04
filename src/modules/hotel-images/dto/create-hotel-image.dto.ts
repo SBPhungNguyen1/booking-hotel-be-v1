@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { i18nValidationMessage } from '@nestjs/i18n';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
@@ -12,7 +13,7 @@ import {
 export class CreateHotelImageDto {
   @IsUrl(
     { protocols: ['http', 'https'], require_protocol: true },
-    { message: 'image_url must be a valid HTTP(S) URL' },
+    { message: i18nValidationMessage('validation.hotel.imageUrl') },
   )
   @IsNotEmpty()
   @ApiProperty({ example: 'https://example.com/hotel-image.jpg' })

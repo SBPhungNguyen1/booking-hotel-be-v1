@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { i18nValidationMessage } from '@nestjs/i18n';
 import { Type } from 'class-transformer';
 import {
   IsInt,
@@ -111,14 +112,14 @@ export class CreateHotelDto {
 
   @IsOptional()
   @Matches(TIME_PATTERN, {
-    message: 'check_in_time must be a valid HH:mm or HH:mm:ss time',
+    message: i18nValidationMessage('validation.hotel.checkInTime'),
   })
   @ApiPropertyOptional({ example: '14:00', nullable: true })
   check_in_time?: string | null;
 
   @IsOptional()
   @Matches(TIME_PATTERN, {
-    message: 'check_out_time must be a valid HH:mm or HH:mm:ss time',
+    message: i18nValidationMessage('validation.hotel.checkOutTime'),
   })
   @ApiPropertyOptional({ example: '12:00', nullable: true })
   check_out_time?: string | null;

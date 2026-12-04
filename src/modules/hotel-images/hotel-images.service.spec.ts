@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { I18nService } from '@nestjs/i18n';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { QueryFailedError } from 'typeorm';
@@ -116,6 +117,10 @@ describe('HotelImagesService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         HotelImagesService,
+        {
+          provide: I18nService,
+          useValue: { t: vi.fn((key: string) => key) },
+        },
         {
           provide: getRepositoryToken(HotelImageEntity),
           useValue: imageRepo,

@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { I18nService } from '@nestjs/i18n';
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
 import type { EntityManager } from 'typeorm';
@@ -19,10 +20,6 @@ import { UpdateHotelImageDto } from './dto/update-hotel-image.dto.js';
 import { HotelImageEntity } from './entities/hotel-image.entity.js';
 
 const UNIQUE_VIOLATION_CODE = '23505';
-const HOTEL_NOT_FOUND_MESSAGE = 'Hotel not found';
-const HOTEL_IMAGE_NOT_FOUND_MESSAGE = 'Hotel image not found';
-const THUMBNAIL_CONFLICT_MESSAGE =
-  'Another image was set as the hotel thumbnail';
 
 type Requester = Pick<AuthenticatedUser, 'sub' | 'roles'>;
 
@@ -49,6 +46,8 @@ export class HotelImagesService {
 
     @InjectRepository(PartnerEntity)
     private readonly partnerRepo: Repository<PartnerEntity>,
+
+    private readonly i18n: I18nService,
   ) {}
 
   private hasRole(requester: Requester, role: RoleEnum): boolean {
@@ -68,7 +67,7 @@ export class HotelImagesService {
       });
 
       if (!hotel) {
-        throw new NotFoundException(HOTEL_NOT_FOUND_MESSAGE);
+        throw new NotFoundException(this.i18n.t('errors.hotel.notFound'));
       }
 
       return;
@@ -76,7 +75,7 @@ export class HotelImagesService {
 
     if (!this.hasRole(requester, RoleEnum.PARTNER)) {
       throw new ForbiddenException(
-        'Only partners and administrators can manage hotel images',
+        this.i18n.t('errors.hotelImage.manageForbidden'),
       );
     }
 
@@ -85,7 +84,7 @@ export class HotelImagesService {
     });
 
     if (!partner) {
-      throw new NotFoundException('Partner profile not found');
+      throw new NotFoundException(this.i18n.t('errors.partner.notFound'));
     }
 
     const hotel = await this.hotelRepo.findOne({
@@ -96,7 +95,7 @@ export class HotelImagesService {
     // Another partner's hotel is reported as missing so ownership is not
     // disclosed to callers.
     if (!hotel) {
-      throw new NotFoundException(HOTEL_NOT_FOUND_MESSAGE);
+      throw new NotFoundException(this.i18n.t('errors.hotel.notFound'));
     }
   }
 
@@ -110,7 +109,7 @@ export class HotelImagesService {
     });
 
     if (!image) {
-      throw new NotFoundException(HOTEL_IMAGE_NOT_FOUND_MESSAGE);
+      throw new NotFoundException(this.i18n.t('errors.hotelImage.notFound'));
     }
 
     return image;
@@ -137,7 +136,9 @@ export class HotelImagesService {
       // The partial unique index on (hotel_id) WHERE is_thumbnail = true can
       // reject a concurrent thumbnail switch. Never leak the raw DB error.
       if (isUniqueViolation(error)) {
-        throw new ConflictException(THUMBNAIL_CONFLICT_MESSAGE);
+        throw new ConflictException(
+          this.i18n.t('errors.hotelImage.thumbnailConflict'),
+        );
       }
 
       throw error;
@@ -152,7 +153,7 @@ export class HotelImagesService {
     });
 
     if (!hotel) {
-      throw new NotFoundException(HOTEL_NOT_FOUND_MESSAGE);
+      throw new NotFoundException(this.i18n.t('errors.hotel.notFound'));
     }
 
     const images = await this.imageRepo.find({

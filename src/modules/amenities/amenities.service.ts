@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { I18nService } from '@nestjs/i18n';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Not, QueryFailedError, Repository } from 'typeorm';
 
@@ -18,7 +19,6 @@ import { UpdateAmenityDto } from './dto/update-amenity.dto.js';
 import { AmenityEntity } from './entities/amenity.entity.js';
 
 const UNIQUE_VIOLATION_CODE = '23505';
-const SLUG_CONFLICT_MESSAGE = 'Amenity slug is already in use';
 
 function isUniqueViolation(error: unknown): boolean {
   if (!(error instanceof QueryFailedError)) {
@@ -40,6 +40,8 @@ export class AmenitiesService {
 
     @InjectRepository(CategoryEntity)
     private readonly categoryRepo: Repository<CategoryEntity>,
+
+    private readonly i18n: I18nService,
   ) {}
 
   private async assertActiveCategory(categoryId: string): Promise<void> {
@@ -48,7 +50,7 @@ export class AmenitiesService {
     });
 
     if (!category) {
-      throw new NotFoundException('Category not found');
+      throw new NotFoundException(this.i18n.t('errors.category.notFound'));
     }
   }
 
@@ -61,7 +63,7 @@ export class AmenitiesService {
     });
 
     if (isSlugTaken) {
-      throw new ConflictException(SLUG_CONFLICT_MESSAGE);
+      throw new ConflictException(this.i18n.t('errors.amenity.slugInUse'));
     }
   }
 
@@ -78,7 +80,7 @@ export class AmenitiesService {
       .getOne();
 
     if (!amenity) {
-      throw new NotFoundException('Amenity not found');
+      throw new NotFoundException(this.i18n.t('errors.amenity.notFound'));
     }
 
     return amenity;
@@ -89,7 +91,7 @@ export class AmenitiesService {
       return await this.amenityRepo.save(amenity);
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw new ConflictException(SLUG_CONFLICT_MESSAGE);
+        throw new ConflictException(this.i18n.t('errors.amenity.slugInUse'));
       }
 
       throw error;
@@ -138,11 +140,15 @@ export class AmenitiesService {
     const sortOrder = (query.order ?? 'DESC').toUpperCase();
 
     if (!(AMENITY_SORT_FIELDS as readonly string[]).includes(sortBy)) {
-      throw new BadRequestException('Invalid sort field');
+      throw new BadRequestException(
+        this.i18n.t('errors.common.invalidSortField'),
+      );
     }
 
     if (!['ASC', 'DESC'].includes(sortOrder)) {
-      throw new BadRequestException('Invalid sort order');
+      throw new BadRequestException(
+        this.i18n.t('errors.common.invalidSortOrder'),
+      );
     }
 
     qb.orderBy(`amenity.${sortBy}`, sortOrder as 'ASC' | 'DESC');

@@ -5,6 +5,7 @@ import {
   Injectable,
   NestInterceptor,
 } from '@nestjs/common';
+import { t } from '@nestjs/i18n';
 import { Response } from 'express';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
@@ -25,7 +26,10 @@ export class TransformInterceptor<T> implements NestInterceptor<
     return next
       .handle()
       .pipe(
-        map((data: T) => new ApiResponseDto<T>(statusCode, 'Success', data)),
+        map(
+          (data: T) =>
+            new ApiResponseDto<T>(statusCode, t('common.success'), data),
+        ),
       );
   }
 }

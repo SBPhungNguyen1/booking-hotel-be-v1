@@ -1,4 +1,5 @@
 import { UnauthorizedException } from '@nestjs/common';
+import { I18nService } from '@nestjs/i18n';
 import type { ConfigService } from '@nestjs/config';
 import type { JwtService } from '@nestjs/jwt';
 import type { Redis } from 'ioredis';
@@ -97,6 +98,10 @@ describe('AuthService', () => {
       redis as unknown as Redis,
       jwtService as unknown as JwtService,
       configService as unknown as ConfigService,
+      {
+        t: (key: string) =>
+          key === 'auth.loggedOut' ? 'Logged out' : key,
+      } as unknown as I18nService,
     );
   });
 

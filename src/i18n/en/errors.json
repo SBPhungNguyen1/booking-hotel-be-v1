@@ -1,0 +1,77 @@
+{
+  "common": {
+    "invalidSortField": "Invalid sort field",
+    "invalidSortOrder": "Invalid sort order"
+  },
+  "auth": {
+    "invalidCredentials": "Invalid email or password",
+    "passwordsDoNotMatch": "The passwords do not match",
+    "emailInUse": "This email is already in use",
+    "roleNotFound": "The selected role does not exist",
+    "invalidRefreshToken": "Invalid or expired refresh token",
+    "refreshTokenNotFound": "Invalid refresh token",
+    "refreshTokenRevoked": "Refresh token has been revoked",
+    "refreshTokenExpired": "Refresh token has expired",
+    "userNotFoundOrInactive": "User not found or inactive",
+    "oauthEmailMissing": "Email is not provided by OAuth provider",
+    "accountInactive": "User account is inactive",
+    "defaultRoleNotConfigured": "Default role is not configured",
+    "rolesNotConfigured": "User roles are not configured",
+    "tokenRevoked": "Token revoked",
+    "refreshTokenExpirationMissing": "Refresh token is missing an expiration"
+  },
+  "user": {
+    "notFound": "User not found",
+    "rolesNotFound": "One or more roles not found",
+    "emailInUse": "Email is already in use by another account"
+  },
+  "role": {
+    "notFound": "No role found with this id"
+  },
+  "partner": {
+    "notFound": "Partner profile not found",
+    "accessDenied": "Only partners and administrators can access partner profiles",
+    "ownProfileOnly": "You can only access your own partner profile",
+    "createRequiresPartnerRole": "Only users with the PARTNER role can create a partner profile",
+    "alreadyExists": "A partner profile already exists for this user",
+    "adminCreateForbidden": "Only administrators can create partner profiles for other users",
+    "targetMissingPartnerRole": "The selected user must have the PARTNER role",
+    "listForbidden": "Only administrators can list partner profiles"
+  },
+  "category": {
+    "notFound": "Category not found",
+    "slugInUse": "Category slug is already in use"
+  },
+  "amenity": {
+    "notFound": "Amenity not found",
+    "slugInUse": "Amenity slug is already in use"
+  },
+  "hotel": {
+    "notFound": "Hotel not found",
+    "manageRequiresPartner": "Only partners can manage hotels",
+    "moderateRequiresAdmin": "Only administrators can moderate hotels",
+    "slugInUse": "Hotel slug is already in use",
+    "invalidStatusTransition": "Cannot {action} a hotel with status {status}",
+    "action": {
+      "modify": "modify",
+      "delete": "delete",
+      "submit": "submit",
+      "cancelSubmission": "cancel the submission of",
+      "approve": "approve",
+      "reject": "reject",
+      "suspend": "suspend",
+      "restore": "restore"
+    },
+    "incomplete": "Hotel information is incomplete and cannot be submitted",
+    "duplicateAmenityIds": "amenity_ids must not contain duplicates",
+    "amenitiesUnavailable": "One or more amenities do not exist, are deleted, or belong to a deleted category",
+    "amenityIdsRequired": "At least one amenity_id is required",
+    "amenityNotAttached": "Hotel amenity not found",
+    "rejectionReasonRequired": "Rejection reason is required"
+  },
+  "hotelImage": {
+    "notFound": "Hotel image not found",
+    "manageForbidden": "Only partners and administrators can manage hotel images",
+    "thumbnailConflict": "Another image was set as the hotel thumbnail"
+  }
+}

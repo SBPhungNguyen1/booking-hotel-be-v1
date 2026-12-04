@@ -1,3 +1,4 @@
+import { I18nService } from '@nestjs/i18n';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { RolesService } from './roles.service.js';
@@ -31,6 +32,10 @@ describe('RolesService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RolesService,
+        {
+          provide: I18nService,
+          useValue: { t: vi.fn((key: string) => key) },
+        },
         { provide: getRepositoryToken(RoleEntity), useValue: roleRepo },
       ],
     }).compile();
@@ -74,6 +79,6 @@ describe('RolesService', () => {
         limit: 10,
         sort_by: 'users',
       } as QueryRoleDto),
-    ).rejects.toThrow('Invalid sort field');
+    ).rejects.toThrow('errors.common.invalidSortField');
   });
 });

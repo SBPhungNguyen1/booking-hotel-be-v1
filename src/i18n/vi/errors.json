@@ -77,12 +77,33 @@
   "room": {
     "notFound": "Không tìm thấy loại phòng",
     "manageRequiresPartner": "Chỉ đối tác mới có thể quản lý loại phòng",
-    "hotelNotEditable": "Không thể chỉnh sửa loại phòng khi khách sạn đang ở trạng thái {status}"
+    "hotelNotEditable": "Không thể chỉnh sửa loại phòng khi khách sạn đang ở trạng thái {status}",
+    "inventoryCapacityConflict": "Không thể giảm sức chứa loại phòng xuống {total} vì tồn kho hoặc lượt đặt phòng trong tương lai vượt quá mức này"
   },
   "roomImage": {
     "notFound": "Không tìm thấy ảnh loại phòng",
     "manageRequiresPartner": "Chỉ đối tác mới có thể quản lý ảnh loại phòng",
     "hotelNotEditable": "Không thể quản lý ảnh loại phòng khi khách sạn đang ở trạng thái {status}",
     "duplicateIds": "Các id ảnh trong yêu cầu sắp xếp lại không được trùng nhau"
+  },
+  "roomInventory": {
+    "notFound": "Không tìm thấy tồn kho loại phòng",
+    "manageRequiresPartner": "Chỉ đối tác mới có thể quản lý tồn kho loại phòng",
+    "hotelNotEditable": "Không thể quản lý tồn kho loại phòng khi khách sạn đang ở trạng thái {status}",
+    "invalidDate": "{date} không phải là ngày hợp lệ theo định dạng YYYY-MM-DD",
+    "invalidDateRange": "start_date không được sau end_date",
+    "rangeTooLarge": "Khoảng ngày không được vượt quá {max} ngày",
+    "alreadyExists": "Tồn kho loại phòng đã tồn tại cho ngày {date}",
+    "bulkAlreadyExists": "Tạo tồn kho thất bại vì một hoặc nhiều ngày đã tồn tại trong khoảng yêu cầu",
+    "invalidTotalRooms": "total_rooms phải là số nguyên không âm",
+    "invalidReservedRooms": "reserved_rooms phải là số nguyên không âm",
+    "reservedExceedsTotal": "reserved_rooms không được vượt quá total_rooms",
+    "exceedsRoomCapacity": "total_rooms không được vượt quá sức chứa {capacity} của loại phòng",
+    "invalidPrice": "price_per_night phải là chuỗi số thập phân không âm với tối đa 2 chữ số thập phân",
+    "closed": "Tồn kho loại phòng đã đóng bán cho ngày này",
+    "cannotDeleteWithReservations": "Không thể xóa tồn kho đang có lượt đặt phòng",
+    "cannotModifyReserved": "Đối tác không thể thay đổi số phòng đã đặt",
+    "invalidReservationQuantity": "Số phòng yêu cầu phải là số nguyên dương",
+    "releaseExceedsReserved": "Không thể trả lại nhiều phòng hơn số phòng đang được đặt"
   }
 }

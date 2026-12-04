@@ -13,6 +13,7 @@ import { RoleEnum } from '../../common/enums/roles.enum.js';
 import { HotelEntity } from '../hotels/entities/hotel.entity.js';
 import { PartnerEntity } from '../partners/entities/partner.entity.js';
 import { RoomImageEntity } from '../room-images/entities/room-image.entity.js';
+import { RoomInventoryEntity } from '../room-inventories/entities/room-inventory.entity.js';
 import type { CreateRoomDto } from './dto/create-room.dto.js';
 import type { QueryPublicRoomDto } from './dto/query-public-room.dto.js';
 import type { QueryRoomDto } from './dto/query-room.dto.js';
@@ -28,6 +29,7 @@ type QueryBuilderMock = {
   take: ReturnType<typeof vi.fn>;
   getMany: ReturnType<typeof vi.fn>;
   getManyAndCount: ReturnType<typeof vi.fn>;
+  getExists: ReturnType<typeof vi.fn>;
 };
 
 function makeQueryBuilder(): QueryBuilderMock {
@@ -39,6 +41,7 @@ function makeQueryBuilder(): QueryBuilderMock {
     take: vi.fn(),
     getMany: vi.fn(),
     getManyAndCount: vi.fn(),
+    getExists: vi.fn(),
   } as QueryBuilderMock;
 
   for (const method of Object.values(qb)) {
@@ -105,6 +108,7 @@ describe('RoomsService', () => {
   };
 
   const roomQueryBuilder = makeQueryBuilder();
+  const inventoryQueryBuilder = makeQueryBuilder();
 
   const roomRepo = {
     create: vi.fn(),
@@ -126,6 +130,10 @@ describe('RoomsService', () => {
     find: vi.fn(),
   };
 
+  const inventoryRepo = {
+    createQueryBuilder: vi.fn(() => inventoryQueryBuilder),
+  };
+
   beforeEach(async () => {
     vi.clearAllMocks();
 
@@ -135,6 +143,12 @@ describe('RoomsService', () => {
     for (const method of Object.values(roomQueryBuilder)) {
       method.mockReturnValue(roomQueryBuilder);
     }
+
+    for (const method of Object.values(inventoryQueryBuilder)) {
+      method.mockReturnValue(inventoryQueryBuilder);
+    }
+
+    inventoryQueryBuilder.getExists.mockResolvedValue(false);
 
     roomRepo.create.mockImplementation((data: Partial<RoomEntity>) =>
       makeRoom(data),
@@ -163,6 +177,10 @@ describe('RoomsService', () => {
         {
           provide: getRepositoryToken(RoomImageEntity),
           useValue: imageRepo,
+        },
+        {
+          provide: getRepositoryToken(RoomInventoryEntity),
+          useValue: inventoryRepo,
         },
       ],
     }).compile();
@@ -564,6 +582,45 @@ describe('RoomsService', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
 
       expect(roomRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects reducing total_rooms when future inventory exceeds the new capacity', async () => {
+      inventoryQueryBuilder.getExists.mockResolvedValueOnce(true);
+
+      await expect(
+        service.update('hotel-1', 'room-1', { total_rooms: 4 }, requester),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(inventoryRepo.createQueryBuilder).toHaveBeenCalledWith(
+        'inventory',
+      );
+      expect(inventoryQueryBuilder.andWhere).toHaveBeenCalledWith(
+        'inventory.date >= CURRENT_DATE',
+      );
+      expect(inventoryQueryBuilder.andWhere).toHaveBeenCalledWith(
+        '(inventory.total_rooms > :next_total OR inventory.reserved_rooms > :next_total)',
+        { next_total: 4 },
+      );
+      expect(roomRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('allows reducing total_rooms when future inventory still fits', async () => {
+      inventoryQueryBuilder.getExists.mockResolvedValueOnce(false);
+
+      await service.update('hotel-1', 'room-1', { total_rooms: 4 }, requester);
+
+      expect(roomRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ total_rooms: 4 }),
+      );
+    });
+
+    it('does not inspect inventory when total_rooms is not reduced', async () => {
+      await service.update('hotel-1', 'room-1', { total_rooms: 12 }, requester);
+
+      expect(inventoryRepo.createQueryBuilder).not.toHaveBeenCalled();
+      expect(roomRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ total_rooms: 12 }),
+      );
     });
   });
 

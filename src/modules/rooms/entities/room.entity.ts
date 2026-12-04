@@ -11,6 +11,7 @@ import type { Relation } from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity.js';
 import { HotelEntity } from '../../hotels/entities/hotel.entity.js';
 import { RoomImageEntity } from '../../room-images/entities/room-image.entity.js';
+import { RoomInventoryEntity } from '../../room-inventories/entities/room-inventory.entity.js';
 
 @Entity('room_types')
 @Index(['hotel_id'])
@@ -57,4 +58,8 @@ export class RoomEntity extends BaseEntity {
   // images
   @OneToMany(() => RoomImageEntity, (image) => image.room_type)
   images!: Relation<RoomImageEntity[]>;
+
+  // inventories
+  @OneToMany(() => RoomInventoryEntity, (inventory) => inventory.room_type)
+  inventories!: Relation<RoomInventoryEntity[]>;
 }

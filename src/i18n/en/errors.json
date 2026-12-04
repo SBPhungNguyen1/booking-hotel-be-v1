@@ -77,12 +77,33 @@
   "room": {
     "notFound": "Room type not found",
     "manageRequiresPartner": "Only partners can manage room types",
-    "hotelNotEditable": "Cannot modify room types while the hotel is in {status} status"
+    "hotelNotEditable": "Cannot modify room types while the hotel is in {status} status",
+    "inventoryCapacityConflict": "Cannot reduce the room type capacity to {total} because future daily inventory or reservations exceed it"
   },
   "roomImage": {
     "notFound": "Room image not found",
     "manageRequiresPartner": "Only partners can manage room images",
     "hotelNotEditable": "Cannot manage room images while the hotel is in {status} status",
     "duplicateIds": "Image ids in the reorder request must be unique"
+  },
+  "roomInventory": {
+    "notFound": "Room inventory not found",
+    "manageRequiresPartner": "Only partners can manage room inventory",
+    "hotelNotEditable": "Cannot manage room inventory while the hotel is in {status} status",
+    "invalidDate": "{date} is not a valid calendar date in YYYY-MM-DD format",
+    "invalidDateRange": "start_date must not be after end_date",
+    "rangeTooLarge": "The date range must not exceed {max} days",
+    "alreadyExists": "Room inventory already exists for {date}",
+    "bulkAlreadyExists": "Inventory creation failed because one or more dates already exist in the requested range",
+    "invalidTotalRooms": "total_rooms must be a non-negative integer",
+    "invalidReservedRooms": "reserved_rooms must be a non-negative integer",
+    "reservedExceedsTotal": "reserved_rooms cannot exceed total_rooms",
+    "exceedsRoomCapacity": "total_rooms cannot exceed the room type capacity of {capacity}",
+    "invalidPrice": "price_per_night must be a non-negative decimal string with at most 2 decimal places",
+    "closed": "Room inventory is closed for sale on this date",
+    "cannotDeleteWithReservations": "Cannot delete inventory with existing reservations",
+    "cannotModifyReserved": "Partners cannot modify reserved room quantities",
+    "invalidReservationQuantity": "The requested room quantity must be a positive integer",
+    "releaseExceedsReserved": "Cannot release more rooms than are currently reserved"
   }
 }

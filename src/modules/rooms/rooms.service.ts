@@ -17,6 +17,7 @@ import { HotelEntity } from '../hotels/entities/hotel.entity.js';
 import { PartnerEntity } from '../partners/entities/partner.entity.js';
 import { RoomImageResponseDto } from '../room-images/dto/room-image-response.dto.js';
 import { RoomImageEntity } from '../room-images/entities/room-image.entity.js';
+import { RoomInventoryEntity } from '../room-inventories/entities/room-inventory.entity.js';
 import { CreateRoomDto } from './dto/create-room.dto.js';
 import {
   PUBLIC_ROOM_SORT_FIELDS,
@@ -51,6 +52,9 @@ export class RoomsService {
 
     @InjectRepository(RoomImageEntity)
     private readonly imageRepo: Repository<RoomImageEntity>,
+
+    @InjectRepository(RoomInventoryEntity)
+    private readonly inventoryRepo: Repository<RoomInventoryEntity>,
 
     private readonly i18n: I18nService,
   ) {}
@@ -300,6 +304,39 @@ export class RoomsService {
     }
   }
 
+  // Reducing the room type capacity cannot invalidate an existing future daily
+  // inventory: a day whose total or reserved rooms exceed the new configured
+  // capacity would become inconsistent. Historical dates are deliberately not
+  // rewritten or checked.
+  private async assertCapacityCompatible(
+    room: RoomEntity,
+    nextTotalRooms: number,
+  ): Promise<void> {
+    if (nextTotalRooms >= room.total_rooms) {
+      return;
+    }
+
+    const hasIncompatibleInventory = await this.inventoryRepo
+      .createQueryBuilder('inventory')
+      .where('inventory.room_type_id = :room_type_id', {
+        room_type_id: room.id,
+      })
+      .andWhere('inventory.date >= CURRENT_DATE')
+      .andWhere(
+        '(inventory.total_rooms > :next_total OR inventory.reserved_rooms > :next_total)',
+        { next_total: nextTotalRooms },
+      )
+      .getExists();
+
+    if (hasIncompatibleInventory) {
+      throw new BadRequestException(
+        this.i18n.t('errors.room.inventoryCapacityConflict', {
+          args: { total: nextTotalRooms },
+        }),
+      );
+    }
+  }
+
   private applyUpdateFields(room: RoomEntity, dto: UpdateRoomDto): void {
     if (dto.name !== undefined) room.name = dto.name;
     if (dto.description !== undefined) {
@@ -416,6 +453,10 @@ export class RoomsService {
     this.assertHotelEditable(hotel);
 
     const room = await this.findRoomInHotel(hotel.id, roomId);
+
+    if (dto.total_rooms !== undefined) {
+      await this.assertCapacityCompatible(room, dto.total_rooms);
+    }
 
     this.applyUpdateFields(room, dto);
 

@@ -1,8 +1,16 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import {
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+} from 'typeorm';
 import type { Relation } from 'typeorm';
 
 import { BaseEntity } from '../../../common/entities/base.entity.js';
 import { HotelEntity } from '../../hotels/entities/hotel.entity.js';
+import { RoomImageEntity } from '../../room-images/entities/room-image.entity.js';
 
 @Entity('room_types')
 @Index(['hotel_id'])
@@ -45,4 +53,8 @@ export class RoomEntity extends BaseEntity {
 
   @Column({ type: 'boolean', default: true })
   is_active!: boolean;
+
+  // images
+  @OneToMany(() => RoomImageEntity, (image) => image.room_type)
+  images!: Relation<RoomImageEntity[]>;
 }

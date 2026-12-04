@@ -6,11 +6,13 @@ import {
 import { I18nService } from '@nestjs/i18n';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { In } from 'typeorm';
 
 import { HotelStatus } from '../../common/enums/hotel-status.enum.js';
 import { RoleEnum } from '../../common/enums/roles.enum.js';
 import { HotelEntity } from '../hotels/entities/hotel.entity.js';
 import { PartnerEntity } from '../partners/entities/partner.entity.js';
+import { RoomImageEntity } from '../room-images/entities/room-image.entity.js';
 import type { CreateRoomDto } from './dto/create-room.dto.js';
 import type { QueryPublicRoomDto } from './dto/query-public-room.dto.js';
 import type { QueryRoomDto } from './dto/query-room.dto.js';
@@ -120,6 +122,10 @@ describe('RoomsService', () => {
     findOne: vi.fn(),
   };
 
+  const imageRepo = {
+    find: vi.fn(),
+  };
+
   beforeEach(async () => {
     vi.clearAllMocks();
 
@@ -139,6 +145,7 @@ describe('RoomsService', () => {
 
     hotelRepo.findOne.mockResolvedValue(makeHotel());
     partnerRepo.findOne.mockResolvedValue(partner);
+    imageRepo.find.mockResolvedValue([]);
 
     roomQueryBuilder.getMany.mockResolvedValue([room]);
     roomQueryBuilder.getManyAndCount.mockResolvedValue([[room], 1]);
@@ -153,6 +160,10 @@ describe('RoomsService', () => {
         { provide: getRepositoryToken(RoomEntity), useValue: roomRepo },
         { provide: getRepositoryToken(HotelEntity), useValue: hotelRepo },
         { provide: getRepositoryToken(PartnerEntity), useValue: partnerRepo },
+        {
+          provide: getRepositoryToken(RoomImageEntity),
+          useValue: imageRepo,
+        },
       ],
     }).compile();
 
@@ -290,6 +301,28 @@ describe('RoomsService', () => {
   });
 
   describe('findAllForHotel', () => {
+    it('loads images for every returned room type in a single query', async () => {
+      const secondRoom = makeRoom({ id: 'room-2' });
+      roomQueryBuilder.getManyAndCount.mockResolvedValueOnce([
+        [room, secondRoom],
+        2,
+      ]);
+
+      await service.findAllForHotel(
+        'hotel-1',
+        { page: 1, limit: 10 } as QueryRoomDto,
+        requester,
+      );
+
+      expect(imageRepo.find).toHaveBeenCalledTimes(1);
+      expect(imageRepo.find).toHaveBeenCalledWith({
+        where: { room_type_id: In(['room-1', 'room-2']) },
+        order: { display_order: 'ASC', created_at: 'ASC' },
+      });
+      expect(room.images).toEqual([]);
+      expect(secondRoom.images).toEqual([]);
+    });
+
     it('lists only the room types of the requested hotel', async () => {
       const result = await service.findAllForHotel(
         'hotel-1',
@@ -413,6 +446,46 @@ describe('RoomsService', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
 
       expect(roomRepo.findOne).not.toHaveBeenCalled();
+    });
+
+    it('includes images ordered by display_order', async () => {
+      imageRepo.find.mockResolvedValueOnce([
+        {
+          id: 'image-1',
+          room_type_id: 'room-1',
+          image_url: 'https://example.com/image-1.jpg',
+          display_order: 0,
+        },
+        {
+          id: 'image-2',
+          room_type_id: 'room-1',
+          image_url: 'https://example.com/image-2.jpg',
+          display_order: 1,
+        },
+      ]);
+
+      const result = await service.findOneForHotel(
+        'hotel-1',
+        'room-1',
+        requester,
+      );
+
+      expect(imageRepo.find).toHaveBeenCalledWith({
+        where: { room_type_id: In(['room-1']) },
+        order: { display_order: 'ASC', created_at: 'ASC' },
+      });
+      expect(result.images).toEqual([
+        {
+          id: 'image-1',
+          image_url: 'https://example.com/image-1.jpg',
+          display_order: 0,
+        },
+        {
+          id: 'image-2',
+          image_url: 'https://example.com/image-2.jpg',
+          display_order: 1,
+        },
+      ]);
     });
   });
 
@@ -685,6 +758,39 @@ describe('RoomsService', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
 
       expect(roomRepo.findOne).not.toHaveBeenCalled();
+    });
+
+    it('includes images of an active room type', async () => {
+      imageRepo.find.mockResolvedValueOnce([
+        {
+          id: 'image-1',
+          room_type_id: 'room-1',
+          image_url: 'https://example.com/image-1.jpg',
+          display_order: 0,
+        },
+      ]);
+
+      const result = await service.findPublicOne('hotel-1', 'room-1');
+
+      expect(result.images).toEqual([
+        {
+          id: 'image-1',
+          image_url: 'https://example.com/image-1.jpg',
+          display_order: 0,
+        },
+      ]);
+    });
+
+    it('loads public list images only for the active room types returned', async () => {
+      await service.findPublicAll('hotel-1', {
+        page: 1,
+        limit: 10,
+      } as QueryPublicRoomDto);
+
+      expect(imageRepo.find).toHaveBeenCalledWith({
+        where: { room_type_id: In(['room-1']) },
+        order: { display_order: 'ASC', created_at: 'ASC' },
+      });
     });
   });
 });

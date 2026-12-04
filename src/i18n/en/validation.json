@@ -24,5 +24,9 @@
   },
   "room": {
     "currency": "currency must be a 3-letter currency code"
+  },
+  "roomImage": {
+    "imageUrl": "image_url must be a valid HTTP(S) URL",
+    "displayOrder": "display_order must be a non-negative integer"
   }
 }

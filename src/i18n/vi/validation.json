@@ -24,5 +24,9 @@
   },
   "room": {
     "currency": "currency phải là mã tiền tệ gồm 3 ký tự"
+  },
+  "roomImage": {
+    "imageUrl": "image_url phải là URL HTTP(S) hợp lệ",
+    "displayOrder": "display_order phải là số nguyên không âm"
   }
 }

@@ -78,5 +78,11 @@
     "notFound": "Room type not found",
     "manageRequiresPartner": "Only partners can manage room types",
     "hotelNotEditable": "Cannot modify room types while the hotel is in {status} status"
+  },
+  "roomImage": {
+    "notFound": "Room image not found",
+    "manageRequiresPartner": "Only partners can manage room images",
+    "hotelNotEditable": "Cannot manage room images while the hotel is in {status} status",
+    "duplicateIds": "Image ids in the reorder request must be unique"
   }
 }

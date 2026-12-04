@@ -36,5 +36,23 @@
     "totalRooms": "total_rooms phải là số nguyên không âm",
     "reservedRooms": "reserved_rooms không thể được đối tác thay đổi và phải bằng 0",
     "pricePerNight": "price_per_night phải là chuỗi số thập phân không âm với tối đa 2 chữ số thập phân"
+  },
+  "booking": {
+    "checkInDate": "check_in_date phải là ngày thực tế hợp lệ theo định dạng YYYY-MM-DD",
+    "checkOutDate": "check_out_date phải là ngày thực tế hợp lệ theo định dạng YYYY-MM-DD",
+    "adults": "adults phải là số nguyên dương",
+    "children": "children phải là số nguyên không âm",
+    "guestName": "guest_name không được dài quá 150 ký tự",
+    "guestEmail": "guest_email không được dài quá 255 ký tự",
+    "guestPhone": "guest_phone phải là số điện thoại hợp lệ gồm 6 đến 20 ký tự",
+    "specialRequests": "special_requests không được dài quá 2000 ký tự",
+    "items": "items phải chứa ít nhất một mục đặt phòng",
+    "duplicateRoomType": "items không được chứa cùng room_type_id nhiều hơn một lần",
+    "statusReason": "reason phải có độ dài từ 1 đến 1000 ký tự"
+  },
+  "bookingItem": {
+    "quantity": "quantity phải là số nguyên dương",
+    "adults": "adults phải là số nguyên dương",
+    "children": "children phải là số nguyên không âm"
   }
 }

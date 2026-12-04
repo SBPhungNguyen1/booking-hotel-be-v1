@@ -1,7 +1,9 @@
 {
   "common": {
     "invalidSortField": "Trường sắp xếp không hợp lệ",
-    "invalidSortOrder": "Thứ tự sắp xếp không hợp lệ"
+    "invalidSortOrder": "Thứ tự sắp xếp không hợp lệ",
+    "invalidPriceRange": "min_price không được lớn hơn max_price",
+    "priceSortRequiresStay": "Sắp xếp theo giá yêu cầu ngày lưu trú"
   },
   "auth": {
     "invalidCredentials": "Email hoặc mật khẩu không đúng",
@@ -105,5 +107,61 @@
     "cannotModifyReserved": "Đối tác không thể thay đổi số phòng đã đặt",
     "invalidReservationQuantity": "Số phòng yêu cầu phải là số nguyên dương",
     "releaseExceedsReserved": "Không thể trả lại nhiều phòng hơn số phòng đang được đặt"
+  },
+  "booking": {
+    "notFound": "Không tìm thấy đơn đặt phòng",
+    "createRequiresCustomer": "Chỉ khách hàng mới có thể tạo đơn đặt phòng",
+    "adminRequiresAdmin": "Chỉ quản trị viên mới có thể truy cập các thao tác quản trị đơn đặt phòng",
+    "invalidDate": "check_in_date và check_out_date phải là ngày thực tế hợp lệ theo định dạng YYYY-MM-DD",
+    "invalidDateRange": "check_out_date phải sau check_in_date",
+    "checkInInPast": "check_in_date không được ở trong quá khứ",
+    "stayTooLong": "Đơn đặt phòng không được vượt quá {max} đêm lưu trú",
+    "itemsRequired": "Cần ít nhất một mục đặt phòng",
+    "duplicateRoomType": "Mỗi loại phòng chỉ được xuất hiện một lần trong đơn đặt phòng",
+    "hotelNotEligible": "Khách sạn đã chọn không khả dụng để đặt phòng",
+    "roomNotEligible": "Một hoặc nhiều loại phòng đã chọn không hoạt động hoặc không thuộc khách sạn",
+    "currencyMismatch": "Tất cả loại phòng đã chọn phải sử dụng cùng một loại tiền tệ",
+    "occupancyExceeded": "Loại phòng {room} chỉ cho phép tối đa {maxAdults} người lớn và {maxChildren} trẻ em với số lượng yêu cầu",
+    "guestCountMismatch": "Tổng số khách của đơn đặt phòng phải bằng tổng số khách của các mục",
+    "inventoryUnavailable": "Loại phòng {room} không khả dụng vào ngày {date}",
+    "totalTooLarge": "Tổng tiền đơn đặt phòng vượt quá giới hạn tiền tệ được hỗ trợ",
+    "invalidPagination": "page và limit phải là giá trị phân trang hợp lệ",
+    "bookingCodeConflict": "Không thể tạo mã đặt phòng duy nhất",
+    "invalidStatusTransition": "Không thể chuyển đơn đặt phòng từ trạng thái {status} sang trạng thái yêu cầu",
+    "cancelNotAllowed": "Không thể hủy đơn đặt phòng ở trạng thái {status}",
+    "cancelAfterCheckIn": "Không thể hủy đơn đặt phòng sau khi đã nhận phòng",
+    "cancelPaidNotAllowed": "Không thể hủy đơn đặt phòng đã thanh toán thành công vì hệ thống chưa hỗ trợ hoàn tiền",
+    "partnerRequiresPartner": "Chỉ đối tác mới có thể thực hiện thao tác đặt phòng của đối tác",
+    "statusReasonRequired": "Cần có lý do khi thay đổi trạng thái bởi quản trị viên"
+  },
+  "bookingItem": {
+    "notFound": "Không tìm thấy mục đặt phòng"
+  },
+  "bookingItemNight": {
+    "notFound": "Không tìm thấy đêm lưu trú của mục đặt phòng"
+  },
+  "payment": {
+    "notFound": "Không tìm thấy thanh toán",
+    "bookingNotPayable": "Đơn đặt phòng ở trạng thái {status} không thể nhận yêu cầu thanh toán",
+    "invalidMethod": "Phương thức thanh toán không được hỗ trợ",
+    "amountMismatch": "Số tiền thanh toán phải bằng tổng tiền của đơn đặt phòng",
+    "currencyMismatch": "Loại tiền thanh toán phải khớp với loại tiền của đơn đặt phòng",
+    "alreadySucceeded": "Đơn đặt phòng này đã có một thanh toán thành công",
+    "duplicatePending": "Đơn đặt phòng này đã có một yêu cầu thanh toán đang chờ xử lý",
+    "cannotSucceed": "Không thể đánh dấu thanh toán ở trạng thái {status} là thành công",
+    "cannotFailSucceeded": "Không thể đánh dấu thanh toán thành công là thất bại",
+    "cannotFail": "Không thể đánh dấu thanh toán ở trạng thái {status} là thất bại",
+    "bookingNotConfirmable": "Đơn đặt phòng ở trạng thái {status} không thể được xác nhận bằng thanh toán",
+    "transactionReferenceConflict": "Mã giao dịch đã được sử dụng bởi một thanh toán khác",
+    "bookingExpired": "Đơn đặt phòng đã hết hạn và không thể thanh toán",
+    "providerDisabled": "Nhà cung cấp thanh toán {provider} đang bị tắt",
+    "providerNotConfigured": "Nhà cung cấp thanh toán {provider} chưa được cấu hình",
+    "providerError": "Nhà cung cấp thanh toán không thể xử lý yêu cầu",
+    "cashHasNoCallback": "Thanh toán tiền mặt không có callback từ nhà cung cấp",
+    "cashRequiresPartnerOrAdmin": "Chỉ đối tác sở hữu khách sạn hoặc quản trị viên mới có thể xác nhận thu tiền mặt",
+    "currencyNotSupported": "Nhà cung cấp thanh toán không hỗ trợ loại tiền {currency}",
+    "amountNotRepresentable": "Số tiền của đơn đặt phòng không thể biểu diễn bởi nhà cung cấp thanh toán này",
+    "invalidSignature": "Chữ ký của nhà cung cấp không hợp lệ",
+    "invalidCallback": "Dữ liệu callback của nhà cung cấp không hợp lệ"
   }
 }

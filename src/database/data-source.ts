@@ -12,6 +12,8 @@ const options: DataSourceOptions & SeederOptions = {
   database: process.env.DB_DATABASE,
 
   entities: ['src/**/*.entity.ts'],
+  migrations: ['src/database/migrations/*.ts'],
+  migrationsTableName: 'typeorm_migrations',
 
   seeds: ['src/database/seeds/**/*.seeder.ts'],
   factories: ['src/database/factories/**/*.factory.ts'],

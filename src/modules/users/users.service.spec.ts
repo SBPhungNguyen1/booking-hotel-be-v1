@@ -11,6 +11,7 @@ describe('UsersService', () => {
 
   const queryBuilder = {
     leftJoinAndSelect: vi.fn(),
+    distinct: vi.fn(),
     andWhere: vi.fn(),
     orderBy: vi.fn(),
     skip: vi.fn(),

@@ -3,7 +3,6 @@ import { join } from 'node:path';
 
 type Message = string | Record<string, string>;
 
-/** Flattens a catalog to [key, message] pairs; plural forms count as one message. */
 function messages(tree: I18nCatalog, prefix = ''): [string, Message][] {
   return Object.entries(tree).flatMap(([name, value]): [string, Message][] =>
     typeof value === 'string' || 'other' in value

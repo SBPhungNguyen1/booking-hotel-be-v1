@@ -124,3 +124,82 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+---
+
+## Hotel Booking API
+
+This repository is a NestJS + TypeORM + PostgreSQL hotel booking backend with
+JWT role-based access (`CUSTOMER`, `PARTNER`, `ADMIN`).
+
+### Persistence and migrations
+
+The schema is created by TypeORM synchronize only when `NODE_ENV=development`.
+Do not use synchronize for production. Apply migrations instead:
+
+```bash
+npm run migration:show
+npm run migration:run
+npm run migration:revert
+```
+
+Migrations execute from the compiled build. The installed `typeorm-extension`
+version has no migration CLI, so `src/database/migrate.ts` is the runner.
+
+### Payments
+
+Supported methods: `CASH`, `STRIPE`, `MOMO`.
+
+- CASH: the booking is confirmed at the hotel and the payment stays `PENDING`
+  until an owning Partner or an Admin records collection.
+- STRIPE: creates a Checkout Session; the booking is confirmed only by a verified
+  webhook with a valid signature and matching amount/currency.
+- MOMO: creates a signed payment request; the booking is confirmed only by a
+  verified IPN callback.
+
+Optional providers are disabled unless `*_ENABLED=true` and their credentials are
+set. The application still boots when optional provider configuration is absent.
+Never commit real credentials. See `.env.example` for the full list:
+
+```bash
+STRIPE_ENABLED=false
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+STRIPE_CURRENCY=VND
+STRIPE_SUCCESS_URL=
+STRIPE_CANCEL_URL=
+
+MOMO_ENABLED=false
+MOMO_PARTNER_CODE=
+MOMO_ACCESS_KEY=
+MOMO_SECRET_KEY=
+MOMO_ENDPOINT=
+MOMO_REDIRECT_URL=
+MOMO_IPN_URL=
+```
+
+Provider callbacks must reach the raw-body endpoints:
+
+- `POST /api/payments/stripe/webhook`
+- `POST /api/payments/momo/callback`
+
+Frontend success redirects are never treated as proof of payment.
+
+### Main endpoints
+
+- `GET /api/hotels/search` — stay-aware hotel search.
+- `POST /api/availability/check` — aggregate multi-room availability.
+- `POST /api/bookings/quote` — price/availability preview.
+- `POST /api/bookings/:id/payments` — initiate CASH/Stripe/MoMo payment.
+- `GET|POST /api/partner/bookings...` — Partner booking management.
+- `GET|PATCH /api/admin/bookings...` — Admin booking management.
+- Swagger: `/api-docs`.
+
+### Tests
+
+```bash
+npm test            # unit + PostgreSQL integration (integration skips if DB is unreachable)
+npm run test:e2e    # HTTP e2e
+```
+
+`IMPLEMENTATION_PROGRESS.md` records the current status and known limitations.

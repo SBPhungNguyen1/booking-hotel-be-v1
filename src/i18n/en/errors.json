@@ -1,7 +1,9 @@
 {
   "common": {
     "invalidSortField": "Invalid sort field",
-    "invalidSortOrder": "Invalid sort order"
+    "invalidSortOrder": "Invalid sort order",
+    "invalidPriceRange": "min_price must not be greater than max_price",
+    "priceSortRequiresStay": "Sorting by price requires stay dates"
   },
   "auth": {
     "invalidCredentials": "Invalid email or password",
@@ -105,5 +107,61 @@
     "cannotModifyReserved": "Partners cannot modify reserved room quantities",
     "invalidReservationQuantity": "The requested room quantity must be a positive integer",
     "releaseExceedsReserved": "Cannot release more rooms than are currently reserved"
+  },
+  "booking": {
+    "notFound": "Booking not found",
+    "createRequiresCustomer": "Only customers can create bookings",
+    "adminRequiresAdmin": "Only administrators can access administrative booking operations",
+    "invalidDate": "check_in_date and check_out_date must be valid calendar dates in YYYY-MM-DD format",
+    "invalidDateRange": "check_out_date must be after check_in_date",
+    "checkInInPast": "check_in_date must not be in the past",
+    "stayTooLong": "A booking cannot exceed {max} occupied nights",
+    "itemsRequired": "At least one booking item is required",
+    "duplicateRoomType": "Each room type can appear only once in a booking",
+    "hotelNotEligible": "The selected hotel is not available for booking",
+    "roomNotEligible": "One or more selected room types are inactive or do not belong to the hotel",
+    "currencyMismatch": "All selected room types must use the same currency",
+    "occupancyExceeded": "The room type {room} allows at most {maxAdults} adults and {maxChildren} children for the requested quantity",
+    "guestCountMismatch": "The booking guest counts must equal the sum of the item guest counts",
+    "inventoryUnavailable": "The room type {room} is not available on {date}",
+    "totalTooLarge": "The booking total exceeds the supported monetary range",
+    "invalidPagination": "page and limit must be valid pagination values",
+    "bookingCodeConflict": "Could not allocate a unique booking code",
+    "invalidStatusTransition": "Cannot change a booking from status {status} to the requested status",
+    "cancelNotAllowed": "A booking with status {status} cannot be cancelled",
+    "cancelAfterCheckIn": "A booking cannot be cancelled after check-in",
+    "cancelPaidNotAllowed": "A booking whose payment already succeeded cannot be cancelled because refunds are not supported",
+    "partnerRequiresPartner": "Only partners can access partner booking operations",
+    "statusReasonRequired": "A reason is required for an administrative status change"
+  },
+  "bookingItem": {
+    "notFound": "Booking item not found"
+  },
+  "bookingItemNight": {
+    "notFound": "Booking item night not found"
+  },
+  "payment": {
+    "notFound": "Payment not found",
+    "bookingNotPayable": "A booking with status {status} cannot accept a payment attempt",
+    "invalidMethod": "The payment method is not supported",
+    "amountMismatch": "The payment amount must equal the booking total",
+    "currencyMismatch": "The payment currency must match the booking currency",
+    "alreadySucceeded": "This booking already has a successful payment",
+    "duplicatePending": "This booking already has a pending payment attempt",
+    "cannotSucceed": "A payment with status {status} cannot be marked successful",
+    "cannotFailSucceeded": "A successful payment cannot be marked failed",
+    "cannotFail": "A payment with status {status} cannot be marked failed",
+    "bookingNotConfirmable": "A booking with status {status} cannot be confirmed by a payment",
+    "transactionReferenceConflict": "The transaction reference is already used by another payment",
+    "bookingExpired": "This booking has expired and can no longer be paid",
+    "providerDisabled": "The {provider} payment provider is disabled",
+    "providerNotConfigured": "The {provider} payment provider is not configured",
+    "providerError": "The payment provider could not process the request",
+    "cashHasNoCallback": "Cash payments have no provider callback",
+    "cashRequiresPartnerOrAdmin": "Only a partner that owns the hotel or an administrator can confirm cash collection",
+    "currencyNotSupported": "The {currency} currency is not supported by this payment provider",
+    "amountNotRepresentable": "The booking amount cannot be represented by this payment provider",
+    "invalidSignature": "The provider signature is invalid",
+    "invalidCallback": "The provider callback payload is invalid"
   }
 }

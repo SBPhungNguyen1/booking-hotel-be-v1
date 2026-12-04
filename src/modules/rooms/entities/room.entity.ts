@@ -12,6 +12,7 @@ import { BaseEntity } from '../../../common/entities/base.entity.js';
 import { HotelEntity } from '../../hotels/entities/hotel.entity.js';
 import { RoomImageEntity } from '../../room-images/entities/room-image.entity.js';
 import { RoomInventoryEntity } from '../../room-inventories/entities/room-inventory.entity.js';
+import { BookingItemEntity } from '../../booking-items/entities/booking-item.entity.js';
 
 @Entity('room_types')
 @Index(['hotel_id'])
@@ -62,4 +63,8 @@ export class RoomEntity extends BaseEntity {
   // inventories
   @OneToMany(() => RoomInventoryEntity, (inventory) => inventory.room_type)
   inventories!: Relation<RoomInventoryEntity[]>;
+
+  // booking-items
+  @OneToMany(() => BookingItemEntity, (item) => item.room_type)
+  booking_items!: Relation<BookingItemEntity[]>;
 }

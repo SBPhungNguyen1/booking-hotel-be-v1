@@ -14,6 +14,7 @@ import { PaginationResult } from '../../common/base/interface/pagination-result.
 import { HotelStatus } from '../../common/enums/hotel-status.enum.js';
 import { RoleEnum } from '../../common/enums/roles.enum.js';
 import type { AuthenticatedUser } from '../../common/types/request-with-user.type.js';
+import { resolveStayNights } from '../../common/utils/stay-date.util.js';
 import { AmenityEntity } from '../amenities/entities/amenity.entity.js';
 import { HotelImageResponseDto } from '../hotel-images/dto/hotel-image-response.dto.js';
 import { HotelImageEntity } from '../hotel-images/entities/hotel-image.entity.js';
@@ -22,6 +23,7 @@ import { CreateHotelDto } from './dto/create-hotel.dto.js';
 import { QueryAdminHotelDto } from './dto/query-admin-hotel.dto.js';
 import { HOTEL_SORT_FIELDS, QueryHotelDto } from './dto/query-hotel.dto.js';
 import { QueryPartnerHotelDto } from './dto/query-partner-hotel.dto.js';
+import { SearchHotelsDto } from './dto/search-hotels.dto.js';
 import { RejectHotelDto } from './dto/reject-hotel.dto.js';
 import { UpdateHotelAmenitiesDto } from './dto/update-hotel-amenities.dto.js';
 import { UpdateHotelDto } from './dto/update-hotel.dto.js';
@@ -318,6 +320,12 @@ export class HotelsService {
   ): void {
     const sortBy = query.sort_by ?? 'created_at';
     const sortOrder = (query.order ?? query.sort_order ?? 'DESC').toUpperCase();
+
+    if (sortBy === 'price') {
+      throw new BadRequestException(
+        this.i18n.t('errors.common.priceSortRequiresStay'),
+      );
+    }
 
     if (!(HOTEL_SORT_FIELDS as readonly string[]).includes(sortBy)) {
       throw new BadRequestException(
@@ -909,6 +917,133 @@ export class HotelsService {
 
     this.applyHotelFilters(qb, query);
     this.applyHotelSort(qb, query);
+
+    const { page, limit } = this.paginationParams(query);
+
+    const result = await this.paginate(qb, page, limit);
+    await this.attachImages(result.items, this.includeImages(query.include));
+
+    return {
+      items: result.items.map((hotel) => this.toPublicHotel(hotel)),
+      meta: result.meta,
+    };
+  }
+
+  // Stay-aware discovery. Without stay dates it behaves exactly like the
+  // existing listing. With dates it returns only approved hotels that have at
+  // least one active room type able to host every occupied night and the
+  // requested occupancy/room count, using a single EXISTS query (no N+1).
+  async searchAvailable(
+    query: SearchHotelsDto,
+  ): Promise<PaginationResult<PublicHotelView>> {
+    const hasStayDates =
+      query.check_in_date !== undefined || query.check_out_date !== undefined;
+
+    if (!hasStayDates) {
+      return this.findPublicAll(query);
+    }
+
+    if (!query.check_in_date || !query.check_out_date) {
+      throw new BadRequestException(
+        this.i18n.t('errors.booking.invalidDateRange'),
+      );
+    }
+
+    const nights = resolveStayNights(
+      query.check_in_date,
+      query.check_out_date,
+    );
+
+    if (nights.length === 0) {
+      throw new BadRequestException(
+        this.i18n.t('errors.booking.invalidDateRange'),
+      );
+    }
+
+    if (
+      query.min_price !== undefined &&
+      query.max_price !== undefined &&
+      query.min_price > query.max_price
+    ) {
+      throw new BadRequestException(
+        this.i18n.t('errors.common.invalidPriceRange'),
+      );
+    }
+
+    const qb = this.hotelRepo
+      .createQueryBuilder('hotel')
+      .where('hotel.status = :status', { status: HotelStatus.APPROVED });
+
+    this.applyHotelFilters(qb, query);
+
+    const params: Record<string, unknown> = {
+      stay_check_in: query.check_in_date,
+      stay_check_out: query.check_out_date,
+      stay_nights: nights.length,
+      stay_rooms: query.rooms ?? 1,
+      stay_adults: query.adults ?? 1,
+      stay_children: query.children ?? 0,
+    };
+
+    let priceCondition = '';
+
+    if (query.min_price !== undefined) {
+      priceCondition += ' AND ri.price_per_night >= :stay_min_price';
+      params.stay_min_price = String(query.min_price);
+    }
+
+    if (query.max_price !== undefined) {
+      priceCondition += ' AND ri.price_per_night <= :stay_max_price';
+      params.stay_max_price = String(query.max_price);
+    }
+
+    qb.andWhere(
+      `EXISTS (
+        SELECT 1 FROM room_types rt
+        WHERE rt.hotel_id = hotel.id
+          AND rt.deleted_at IS NULL
+          AND rt.is_active = true
+          AND rt.max_adults * :stay_rooms >= :stay_adults
+          AND rt.max_children * :stay_rooms >= :stay_children
+          AND (
+            SELECT COUNT(*) FROM room_inventories ri
+            WHERE ri.room_type_id = rt.id
+              AND ri.deleted_at IS NULL
+              AND ri.date >= :stay_check_in
+              AND ri.date < :stay_check_out
+              AND ri.is_closed = false
+              AND ri.total_rooms - ri.reserved_rooms >= :stay_rooms${priceCondition}
+          ) = :stay_nights
+      )`,
+      params,
+    );
+
+    if (query.sort_by === 'price') {
+      const order = (query.order ?? 'ASC').toUpperCase() as 'ASC' | 'DESC';
+
+      qb.orderBy(
+        `(
+          SELECT MIN(ri_sort.price_per_night)
+          FROM room_types rt_sort
+          INNER JOIN room_inventories ri_sort
+            ON ri_sort.room_type_id = rt_sort.id
+          WHERE rt_sort.hotel_id = hotel.id
+            AND rt_sort.deleted_at IS NULL
+            AND rt_sort.is_active = true
+            AND ri_sort.deleted_at IS NULL
+            AND ri_sort.date >= :stay_check_in
+            AND ri_sort.date < :stay_check_out
+            AND ri_sort.is_closed = false
+            AND ri_sort.total_rooms - ri_sort.reserved_rooms >= :stay_rooms
+            AND rt_sort.max_adults * :stay_rooms >= :stay_adults
+            AND rt_sort.max_children * :stay_rooms >= :stay_children${priceCondition}
+        )`,
+        order,
+        'NULLS LAST',
+      ).addOrderBy('hotel.created_at', 'DESC');
+    } else {
+      this.applyHotelSort(qb, query);
+    }
 
     const { page, limit } = this.paginationParams(query);
 

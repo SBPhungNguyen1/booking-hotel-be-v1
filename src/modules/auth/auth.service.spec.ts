@@ -156,6 +156,7 @@ describe('AuthService', () => {
       id: 'user-1',
       email: 'customer@example.com',
       full_name: 'Demo Customer',
+      is_active: true,
       roles: [{ name: RoleEnum.CUSTOMER }],
     } as UserEntity;
 

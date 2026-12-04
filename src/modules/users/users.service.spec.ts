@@ -1,3 +1,4 @@
+import { I18nService } from '@nestjs/i18n';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { UsersService } from './users.service.js';
@@ -33,6 +34,10 @@ describe('UsersService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UsersService,
+        {
+          provide: I18nService,
+          useValue: { t: vi.fn((key: string) => key) },
+        },
         { provide: getRepositoryToken(UserEntity), useValue: userRepo },
         { provide: getRepositoryToken(RoleEntity), useValue: {} },
       ],

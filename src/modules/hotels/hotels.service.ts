@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { I18nService } from '@nestjs/i18n';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Not, QueryFailedError, Repository } from 'typeorm';
 import type { EntityManager, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
@@ -27,8 +28,6 @@ import { UpdateHotelDto } from './dto/update-hotel.dto.js';
 import { HotelEntity } from './entities/hotel.entity.js';
 
 const UNIQUE_VIOLATION_CODE = '23505';
-const SLUG_CONFLICT_MESSAGE = 'Hotel slug is already in use';
-const PARTNER_HOTEL_NOT_FOUND_MESSAGE = 'Hotel not found';
 
 type Requester = Pick<AuthenticatedUser, 'sub' | 'roles'>;
 
@@ -74,6 +73,8 @@ export class HotelsService {
 
     @InjectRepository(HotelImageEntity)
     private readonly imageRepo: Repository<HotelImageEntity>,
+
+    private readonly i18n: I18nService,
   ) {}
 
   private hasRole(requester: Requester, role: RoleEnum): boolean {
@@ -82,13 +83,17 @@ export class HotelsService {
 
   private assertPartnerRole(requester: Requester): void {
     if (!this.hasRole(requester, RoleEnum.PARTNER)) {
-      throw new ForbiddenException('Only partners can manage hotels');
+      throw new ForbiddenException(
+        this.i18n.t('errors.hotel.manageRequiresPartner'),
+      );
     }
   }
 
   private assertAdminRole(requester: Requester): void {
     if (!this.hasRole(requester, RoleEnum.ADMIN)) {
-      throw new ForbiddenException('Only administrators can moderate hotels');
+      throw new ForbiddenException(
+        this.i18n.t('errors.hotel.moderateRequiresAdmin'),
+      );
     }
   }
 
@@ -99,7 +104,7 @@ export class HotelsService {
     });
 
     if (!partner) {
-      throw new NotFoundException('Partner profile not found');
+      throw new NotFoundException(this.i18n.t('errors.partner.notFound'));
     }
 
     return partner;
@@ -116,7 +121,7 @@ export class HotelsService {
     });
 
     if (isSlugTaken) {
-      throw new ConflictException(SLUG_CONFLICT_MESSAGE);
+      throw new ConflictException(this.i18n.t('errors.hotel.slugInUse'));
     }
   }
 
@@ -125,7 +130,7 @@ export class HotelsService {
       return await this.hotelRepo.save(hotel);
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw new ConflictException(SLUG_CONFLICT_MESSAGE);
+        throw new ConflictException(this.i18n.t('errors.hotel.slugInUse'));
       }
 
       throw error;
@@ -140,7 +145,7 @@ export class HotelsService {
       return await manager.getRepository(HotelEntity).save(hotel);
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw new ConflictException(SLUG_CONFLICT_MESSAGE);
+        throw new ConflictException(this.i18n.t('errors.hotel.slugInUse'));
       }
 
       throw error;
@@ -163,7 +168,7 @@ export class HotelsService {
     });
 
     if (!hotel) {
-      throw new NotFoundException(PARTNER_HOTEL_NOT_FOUND_MESSAGE);
+      throw new NotFoundException(this.i18n.t('errors.hotel.notFound'));
     }
 
     return hotel;
@@ -180,7 +185,7 @@ export class HotelsService {
     });
 
     if (!hotel) {
-      throw new NotFoundException(PARTNER_HOTEL_NOT_FOUND_MESSAGE);
+      throw new NotFoundException(this.i18n.t('errors.hotel.notFound'));
     }
 
     return hotel;
@@ -196,7 +201,7 @@ export class HotelsService {
     });
 
     if (!hotel) {
-      throw new NotFoundException('Hotel not found');
+      throw new NotFoundException(this.i18n.t('errors.hotel.notFound'));
     }
 
     return hotel;
@@ -209,7 +214,12 @@ export class HotelsService {
   ): void {
     if (!allowedStatuses.includes(hotel.status)) {
       throw new BadRequestException(
-        `Cannot ${action} a hotel with status ${hotel.status}`,
+        this.i18n.t('errors.hotel.invalidStatusTransition', {
+          args: {
+            action: this.i18n.t(`errors.hotel.action.${action}`),
+            status: hotel.status,
+          },
+        }),
       );
     }
   }
@@ -237,9 +247,7 @@ export class HotelsService {
     );
 
     if (isIncomplete) {
-      throw new BadRequestException(
-        'Hotel information is incomplete and cannot be submitted',
-      );
+      throw new BadRequestException(this.i18n.t('errors.hotel.incomplete'));
     }
   }
 
@@ -253,7 +261,9 @@ export class HotelsService {
 
   private assertNoDuplicateAmenityIds(ids: string[]): void {
     if (this.dedupeAmenityIds(ids).length !== ids.length) {
-      throw new BadRequestException('amenity_ids must not contain duplicates');
+      throw new BadRequestException(
+        this.i18n.t('errors.hotel.duplicateAmenityIds'),
+      );
     }
   }
 
@@ -309,11 +319,15 @@ export class HotelsService {
     const sortOrder = (query.order ?? query.sort_order ?? 'DESC').toUpperCase();
 
     if (!(HOTEL_SORT_FIELDS as readonly string[]).includes(sortBy)) {
-      throw new BadRequestException('Invalid sort field');
+      throw new BadRequestException(
+        this.i18n.t('errors.common.invalidSortField'),
+      );
     }
 
     if (!['ASC', 'DESC'].includes(sortOrder)) {
-      throw new BadRequestException('Invalid sort order');
+      throw new BadRequestException(
+        this.i18n.t('errors.common.invalidSortOrder'),
+      );
     }
 
     qb.orderBy(`hotel.${sortBy}`, sortOrder as 'ASC' | 'DESC');
@@ -410,7 +424,7 @@ export class HotelsService {
 
     if (amenities.length !== amenityIds.length) {
       throw new BadRequestException(
-        'One or more amenities do not exist, are deleted, or belong to a deleted category',
+        this.i18n.t('errors.hotel.amenitiesUnavailable'),
       );
     }
 
@@ -661,7 +675,7 @@ export class HotelsService {
     this.assertHotelStatus(
       hotel,
       [HotelStatus.PENDING_APPROVAL],
-      'cancel the submission of',
+      'cancelSubmission',
     );
 
     hotel.status = HotelStatus.DRAFT;
@@ -709,7 +723,9 @@ export class HotelsService {
     this.assertNoDuplicateAmenityIds(suppliedIds);
 
     if (suppliedIds.length === 0) {
-      throw new BadRequestException('At least one amenity_id is required');
+      throw new BadRequestException(
+        this.i18n.t('errors.hotel.amenityIdsRequired'),
+      );
     }
 
     const partner = await this.resolvePartner(requester);
@@ -748,7 +764,9 @@ export class HotelsService {
       );
 
       if (!isAttached) {
-        throw new NotFoundException('Hotel amenity not found');
+        throw new NotFoundException(
+          this.i18n.t('errors.hotel.amenityNotAttached'),
+        );
       }
 
       // Only the association is removed; the amenity record is untouched.
@@ -838,7 +856,9 @@ export class HotelsService {
     const rejectionReason = dto.rejection_reason?.trim() ?? '';
 
     if (rejectionReason.length === 0) {
-      throw new BadRequestException('Rejection reason is required');
+      throw new BadRequestException(
+        this.i18n.t('errors.hotel.rejectionReasonRequired'),
+      );
     }
 
     const hotel = await this.findHotelById(id);
@@ -921,7 +941,7 @@ export class HotelsService {
       .getOne();
 
     if (!hotel) {
-      throw new NotFoundException('Hotel not found');
+      throw new NotFoundException(this.i18n.t('errors.hotel.notFound'));
     }
 
     await this.attachImagesToHotel(hotel, includeImages);
@@ -936,7 +956,7 @@ export class HotelsService {
     });
 
     if (!hotel) {
-      throw new NotFoundException('Hotel not found');
+      throw new NotFoundException(this.i18n.t('errors.hotel.notFound'));
     }
 
     return this.amenityRepo

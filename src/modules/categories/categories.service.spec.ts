@@ -3,6 +3,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import { I18nService } from '@nestjs/i18n';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { getMetadataArgsStorage, QueryFailedError } from 'typeorm';
@@ -82,6 +83,10 @@ describe('CategoriesService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CategoriesService,
+        {
+          provide: I18nService,
+          useValue: { t: vi.fn((key: string) => key) },
+        },
         {
           provide: getRepositoryToken(CategoryEntity),
           useValue: categoryRepo,

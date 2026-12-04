@@ -1,0 +1,77 @@
+{
+  "common": {
+    "invalidSortField": "Trường sắp xếp không hợp lệ",
+    "invalidSortOrder": "Thứ tự sắp xếp không hợp lệ"
+  },
+  "auth": {
+    "invalidCredentials": "Email hoặc mật khẩu không đúng",
+    "passwordsDoNotMatch": "Mật khẩu xác nhận không khớp",
+    "emailInUse": "Email này đã được sử dụng",
+    "roleNotFound": "Vai trò đã chọn không tồn tại",
+    "invalidRefreshToken": "Refresh token không hợp lệ hoặc đã hết hạn",
+    "refreshTokenNotFound": "Refresh token không hợp lệ",
+    "refreshTokenRevoked": "Refresh token đã bị thu hồi",
+    "refreshTokenExpired": "Refresh token đã hết hạn",
+    "userNotFoundOrInactive": "Không tìm thấy người dùng hoặc tài khoản không hoạt động",
+    "oauthEmailMissing": "Nhà cung cấp OAuth không cung cấp email",
+    "accountInactive": "Tài khoản người dùng không hoạt động",
+    "defaultRoleNotConfigured": "Vai trò mặc định chưa được cấu hình",
+    "rolesNotConfigured": "Vai trò của người dùng chưa được cấu hình",
+    "tokenRevoked": "Token đã bị thu hồi",
+    "refreshTokenExpirationMissing": "Refresh token thiếu thời gian hết hạn"
+  },
+  "user": {
+    "notFound": "Không tìm thấy người dùng",
+    "rolesNotFound": "Không tìm thấy một hoặc nhiều vai trò",
+    "emailInUse": "Email đã được sử dụng bởi tài khoản khác"
+  },
+  "role": {
+    "notFound": "Không tìm thấy vai trò với id này"
+  },
+  "partner": {
+    "notFound": "Không tìm thấy hồ sơ đối tác",
+    "accessDenied": "Chỉ đối tác và quản trị viên mới có thể truy cập hồ sơ đối tác",
+    "ownProfileOnly": "Bạn chỉ có thể truy cập hồ sơ đối tác của chính mình",
+    "createRequiresPartnerRole": "Chỉ người dùng có vai trò PARTNER mới có thể tạo hồ sơ đối tác",
+    "alreadyExists": "Người dùng này đã có hồ sơ đối tác",
+    "adminCreateForbidden": "Chỉ quản trị viên mới có thể tạo hồ sơ đối tác cho người dùng khác",
+    "targetMissingPartnerRole": "Người dùng được chọn phải có vai trò PARTNER",
+    "listForbidden": "Chỉ quản trị viên mới có thể liệt kê hồ sơ đối tác"
+  },
+  "category": {
+    "notFound": "Không tìm thấy danh mục",
+    "slugInUse": "Slug danh mục đã được sử dụng"
+  },
+  "amenity": {
+    "notFound": "Không tìm thấy tiện ích",
+    "slugInUse": "Slug tiện ích đã được sử dụng"
+  },
+  "hotel": {
+    "notFound": "Không tìm thấy khách sạn",
+    "manageRequiresPartner": "Chỉ đối tác mới có thể quản lý khách sạn",
+    "moderateRequiresAdmin": "Chỉ quản trị viên mới có thể kiểm duyệt khách sạn",
+    "slugInUse": "Slug khách sạn đã được sử dụng",
+    "invalidStatusTransition": "Không thể {action} khách sạn ở trạng thái {status}",
+    "action": {
+      "modify": "chỉnh sửa",
+      "delete": "xóa",
+      "submit": "gửi duyệt",
+      "cancelSubmission": "hủy gửi duyệt",
+      "approve": "phê duyệt",
+      "reject": "từ chối",
+      "suspend": "tạm ngưng",
+      "restore": "khôi phục"
+    },
+    "incomplete": "Thông tin khách sạn chưa đầy đủ và không thể gửi duyệt",
+    "duplicateAmenityIds": "amenity_ids không được chứa giá trị trùng lặp",
+    "amenitiesUnavailable": "Một hoặc nhiều tiện ích không tồn tại, đã bị xóa hoặc thuộc danh mục đã bị xóa",
+    "amenityIdsRequired": "Cần ít nhất một amenity_id",
+    "amenityNotAttached": "Không tìm thấy tiện ích của khách sạn",
+    "rejectionReasonRequired": "Lý do từ chối là bắt buộc"
+  },
+  "hotelImage": {
+    "notFound": "Không tìm thấy ảnh khách sạn",
+    "manageForbidden": "Chỉ đối tác và quản trị viên mới có thể quản lý ảnh khách sạn",
+    "thumbnailConflict": "Một ảnh khác đã được đặt làm ảnh đại diện khách sạn"
+  }
+}

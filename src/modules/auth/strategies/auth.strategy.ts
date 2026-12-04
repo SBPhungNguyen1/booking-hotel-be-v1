@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { I18nService } from '@nestjs/i18n';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Redis } from 'ioredis';
@@ -19,6 +20,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     @Inject('REDIS_CLIENT')
     private readonly redis: Redis,
+
+    private readonly i18n: I18nService,
   ) {
     const jwtSecret = process.env.JWT_SECRET;
 
@@ -37,7 +40,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const exists = await this.redis.get(`blacklist:jti:${payload.jti}`);
 
     if (exists) {
-      throw new UnauthorizedException('Token revoked');
+      throw new UnauthorizedException(this.i18n.t('errors.auth.tokenRevoked'));
     }
 
     return payload;

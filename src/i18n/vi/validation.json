@@ -1,0 +1,25 @@
+{
+  "isString": "{path} phải là chuỗi",
+  "isNotEmpty": "{path} không được để trống",
+  "isEmail": "{path} phải là địa chỉ email hợp lệ",
+  "isUUID": "{path} phải là UUID hợp lệ",
+  "isInt": "{path} phải là số nguyên",
+  "isNumber": "{path} phải là số",
+  "isEnum": "{path} phải là một trong các giá trị hợp lệ",
+  "isIn": "{path} phải là một trong các giá trị hợp lệ",
+  "isArray": "{path} phải là một mảng",
+  "isBoolean": "{path} phải là giá trị boolean",
+  "isUrl": "{path} phải là URL hợp lệ",
+  "maxLength": "{path} không được dài quá {constraint1} ký tự",
+  "minLength": "{path} phải có ít nhất {constraint1} ký tự",
+  "min": "{path} không được nhỏ hơn {constraint1}",
+  "max": "{path} không được lớn hơn {constraint1}",
+  "arrayMinSize": "{path} phải có ít nhất {constraint1} phần tử",
+  "arrayUnique": "{path} không được chứa giá trị trùng lặp",
+  "matches": "{path} có định dạng không hợp lệ",
+  "hotel": {
+    "imageUrl": "image_url phải là URL HTTP(S) hợp lệ",
+    "checkInTime": "check_in_time phải có định dạng HH:mm hoặc HH:mm:ss hợp lệ",
+    "checkOutTime": "check_out_time phải có định dạng HH:mm hoặc HH:mm:ss hợp lệ"
+  }
+}

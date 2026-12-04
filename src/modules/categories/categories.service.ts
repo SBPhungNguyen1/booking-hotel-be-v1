@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { I18nService } from '@nestjs/i18n';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Not, QueryFailedError, Repository } from 'typeorm';
 
@@ -17,7 +18,6 @@ import { UpdateCategoryDto } from './dto/update-category.dto.js';
 import { CategoryEntity } from './entities/category.entity.js';
 
 const UNIQUE_VIOLATION_CODE = '23505';
-const SLUG_CONFLICT_MESSAGE = 'Category slug is already in use';
 
 function isUniqueViolation(error: unknown): boolean {
   if (!(error instanceof QueryFailedError)) {
@@ -36,6 +36,8 @@ export class CategoriesService {
   constructor(
     @InjectRepository(CategoryEntity)
     private readonly categoryRepo: Repository<CategoryEntity>,
+
+    private readonly i18n: I18nService,
   ) {}
 
   private async findCategoryById(id: string): Promise<CategoryEntity> {
@@ -44,7 +46,7 @@ export class CategoriesService {
     });
 
     if (!category) {
-      throw new NotFoundException('Category not found');
+      throw new NotFoundException(this.i18n.t('errors.category.notFound'));
     }
 
     return category;
@@ -60,7 +62,7 @@ export class CategoriesService {
     });
 
     if (isSlugTaken) {
-      throw new ConflictException(SLUG_CONFLICT_MESSAGE);
+      throw new ConflictException(this.i18n.t('errors.category.slugInUse'));
     }
   }
 
@@ -72,7 +74,7 @@ export class CategoriesService {
     } catch (error) {
       // The partial unique index is the final guard against concurrent writes.
       if (isUniqueViolation(error)) {
-        throw new ConflictException(SLUG_CONFLICT_MESSAGE);
+        throw new ConflictException(this.i18n.t('errors.category.slugInUse'));
       }
 
       throw error;
@@ -112,11 +114,15 @@ export class CategoriesService {
     const sortOrder = (query.order ?? query.sort_order ?? 'ASC').toUpperCase();
 
     if (!(CATEGORY_SORT_FIELDS as readonly string[]).includes(sortBy)) {
-      throw new BadRequestException('Invalid sort field');
+      throw new BadRequestException(
+        this.i18n.t('errors.common.invalidSortField'),
+      );
     }
 
     if (!['ASC', 'DESC'].includes(sortOrder)) {
-      throw new BadRequestException('Invalid sort order');
+      throw new BadRequestException(
+        this.i18n.t('errors.common.invalidSortOrder'),
+      );
     }
 
     qb.orderBy(`category.${sortBy}`, sortOrder as 'ASC' | 'DESC');

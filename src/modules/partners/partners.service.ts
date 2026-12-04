@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { I18nService } from '@nestjs/i18n';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -28,6 +29,8 @@ export class PartnersService {
 
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
+
+    private readonly i18n: I18nService,
   ) {}
 
   private hasRole(requester: Requester, role: RoleEnum): boolean {
@@ -40,14 +43,12 @@ export class PartnersService {
     }
 
     if (!this.hasRole(requester, RoleEnum.PARTNER)) {
-      throw new ForbiddenException(
-        'Only partners and administrators can access partner profiles',
-      );
+      throw new ForbiddenException(this.i18n.t('errors.partner.accessDenied'));
     }
 
     if (partner.user_id !== requester.sub) {
       throw new ForbiddenException(
-        'You can only access your own partner profile',
+        this.i18n.t('errors.partner.ownProfileOnly'),
       );
     }
   }
@@ -61,7 +62,7 @@ export class PartnersService {
     });
 
     if (!partner) {
-      throw new NotFoundException('Partner profile not found');
+      throw new NotFoundException(this.i18n.t('errors.partner.notFound'));
     }
 
     return partner;
@@ -73,7 +74,7 @@ export class PartnersService {
   ): Promise<PartnerEntity> {
     if (!this.hasRole(requester, RoleEnum.PARTNER)) {
       throw new ForbiddenException(
-        'Only users with the PARTNER role can create a partner profile',
+        this.i18n.t('errors.partner.createRequiresPartnerRole'),
       );
     }
 
@@ -82,9 +83,7 @@ export class PartnersService {
     });
 
     if (isProfileExisted) {
-      throw new ConflictException(
-        'A partner profile already exists for this user',
-      );
+      throw new ConflictException(this.i18n.t('errors.partner.alreadyExists'));
     }
 
     // user_id always comes from the authenticated JWT, never from the body.
@@ -108,7 +107,7 @@ export class PartnersService {
     // 1. Only ADMIN can create a profile for another user.
     if (!this.hasRole(requester, RoleEnum.ADMIN)) {
       throw new ForbiddenException(
-        'Only administrators can create partner profiles for other users',
+        this.i18n.t('errors.partner.adminCreateForbidden'),
       );
     }
 
@@ -121,7 +120,7 @@ export class PartnersService {
     });
 
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw new NotFoundException(this.i18n.t('errors.user.notFound'));
     }
 
     // 3. The target user must already have PARTNER role.
@@ -131,7 +130,7 @@ export class PartnersService {
 
     if (!isPartner) {
       throw new BadRequestException(
-        'The selected user must have the PARTNER role',
+        this.i18n.t('errors.partner.targetMissingPartnerRole'),
       );
     }
 
@@ -141,9 +140,7 @@ export class PartnersService {
     });
 
     if (isProfileExisted) {
-      throw new ConflictException(
-        'A partner profile already exists for this user',
-      );
+      throw new ConflictException(this.i18n.t('errors.partner.alreadyExists'));
     }
 
     // 5. Create the Partner Profile.
@@ -165,9 +162,7 @@ export class PartnersService {
     requester: Requester,
   ): Promise<PaginationResult<PartnerEntity>> {
     if (!this.hasRole(requester, RoleEnum.ADMIN)) {
-      throw new ForbiddenException(
-        'Only administrators can list partner profiles',
-      );
+      throw new ForbiddenException(this.i18n.t('errors.partner.listForbidden'));
     }
 
     const page = Number(query.page);
@@ -214,11 +209,15 @@ export class PartnersService {
     const sortOrder = query.sort_order || 'DESC';
 
     if (!allowedSortFields.includes(sortBy)) {
-      throw new BadRequestException('Invalid sort field');
+      throw new BadRequestException(
+        this.i18n.t('errors.common.invalidSortField'),
+      );
     }
 
     if (!['ASC', 'DESC'].includes(sortOrder.toUpperCase())) {
-      throw new BadRequestException('Invalid sort order');
+      throw new BadRequestException(
+        this.i18n.t('errors.common.invalidSortOrder'),
+      );
     }
 
     qb.orderBy(`partner.${sortBy}`, sortOrder.toUpperCase() as 'ASC' | 'DESC');

@@ -1,0 +1,25 @@
+{
+  "isString": "{path} must be a string",
+  "isNotEmpty": "{path} must not be empty",
+  "isEmail": "{path} must be a valid email address",
+  "isUUID": "{path} must be a valid UUID",
+  "isInt": "{path} must be an integer",
+  "isNumber": "{path} must be a number",
+  "isEnum": "{path} must be one of the allowed values",
+  "isIn": "{path} must be one of the allowed values",
+  "isArray": "{path} must be an array",
+  "isBoolean": "{path} must be a boolean value",
+  "isUrl": "{path} must be a valid URL",
+  "maxLength": "{path} must be at most {constraint1} characters long",
+  "minLength": "{path} must be at least {constraint1} characters long",
+  "min": "{path} must not be less than {constraint1}",
+  "max": "{path} must not be greater than {constraint1}",
+  "arrayMinSize": "{path} must contain at least {constraint1} elements",
+  "arrayUnique": "{path} must not contain duplicate values",
+  "matches": "{path} has an invalid format",
+  "hotel": {
+    "imageUrl": "image_url must be a valid HTTP(S) URL",
+    "checkInTime": "check_in_time must be a valid HH:mm or HH:mm:ss time",
+    "checkOutTime": "check_out_time must be a valid HH:mm or HH:mm:ss time"
+  }
+}

@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { I18nService } from '@nestjs/i18n';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 
@@ -265,6 +266,10 @@ describe('HotelsService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         HotelsService,
+        {
+          provide: I18nService,
+          useValue: { t: vi.fn((key: string) => key) },
+        },
         { provide: getRepositoryToken(HotelEntity), useValue: hotelRepo },
         { provide: getRepositoryToken(PartnerEntity), useValue: partnerRepo },
         { provide: getRepositoryToken(AmenityEntity), useValue: amenityRepo },

@@ -16,6 +16,11 @@ import { CategoriesModule } from './modules/categories/categories.module.js';
 import { AmenitiesModule } from './modules/amenities/amenities.module.js';
 import { HotelsModule } from './modules/hotels/hotels.module.js';
 import { HotelImagesModule } from './modules/hotel-images/hotel-images.module.js';
+import {
+  AcceptLanguageLocaleResolver,
+  I18nModule,
+  JsonI18nLoader,
+} from '@nestjs/i18n';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
@@ -52,6 +57,14 @@ const __dirname = dirname(__filename);
         };
       },
       inject: [ConfigService],
+    }),
+    I18nModule.forRoot({
+      defaultLocale: 'en',
+      supportedLocales: ['en', 'vi'],
+      loader: new JsonI18nLoader({
+        path: join(import.meta.dirname, 'i18n'),
+      }),
+      resolvers: [new AcceptLanguageLocaleResolver()],
     }),
     UsersModule,
     RolesModule,

@@ -3,6 +3,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import { I18nService } from '@nestjs/i18n';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { QueryFailedError } from 'typeorm';
@@ -109,6 +110,10 @@ describe('AmenitiesService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AmenitiesService,
+        {
+          provide: I18nService,
+          useValue: { t: vi.fn((key: string) => key) },
+        },
         {
           provide: getRepositoryToken(AmenityEntity),
           useValue: amenityRepo,

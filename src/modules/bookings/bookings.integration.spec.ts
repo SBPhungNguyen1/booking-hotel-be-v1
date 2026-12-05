@@ -4,6 +4,7 @@
 import 'dotenv/config';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -26,6 +27,8 @@ import { HotelsService } from '../hotels/hotels.service.js';
 import { PartnerEntity } from '../partners/entities/partner.entity.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { PaymentEntity } from '../payments/entities/payment.entity.js';
+import { ReviewEntity } from '../reviews/entities/review.entity.js';
+import { ReviewsService } from '../reviews/reviews.service.js';
 import { CashProvider } from '../payments/providers/cash.provider.js';
 import { MomoProvider } from '../payments/providers/momo.provider.js';
 import { PaymentProviderRegistry } from '../payments/providers/payment-provider.registry.js';
@@ -63,6 +66,7 @@ const ENTITIES = [
   HotelEntity,
   PartnerEntity,
   PaymentEntity,
+  ReviewEntity,
   RoleEntity,
   RoomImageEntity,
   RoomInventoryEntity,
@@ -157,7 +161,9 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
         ? TIME_ZONE
         : key === 'BOOKING_EXPIRATION_MINUTES'
           ? '15'
-          : undefined,
+          : key === 'ENABLE_CRON'
+            ? 'true'
+            : undefined,
   };
 
   const i18n = {
@@ -175,6 +181,7 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
   const nightRepo = db.getRepository(BookingItemNightEntity);
   const paymentRepo = db.getRepository(PaymentEntity);
   const userRepo = db.getRepository(UserEntity);
+  const reviewRepo = db.getRepository(ReviewEntity);
 
   const inventoryService = new RoomInventoriesService(
     inventoryRepo,
@@ -232,11 +239,20 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
     providerRegistry,
     partnerRepo,
   );
+  const reviewsService = new ReviewsService(
+    reviewRepo,
+    bookingRepo,
+    hotelRepo,
+    partnerRepo,
+    config as unknown as ConfigService,
+    i18n as unknown as I18nService,
+  );
   const hotelsService = new HotelsService(
     hotelRepo,
     partnerRepo,
     db.getRepository(AmenityEntity),
     db.getRepository(HotelImageEntity),
+    reviewsService,
     i18n as unknown as I18nService,
   );
 
@@ -333,6 +349,32 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
     };
   }
 
+  // Creates a paid (CONFIRMED) booking, backdates the stay and completes it, so
+  // it is eligible for a review. Inventory for checkIn/checkOut must be seeded
+  // by the caller first.
+  async function seedCompletedBooking(
+    hotelId: string,
+    roomId: string,
+  ): Promise<BookingEntity> {
+    const booking = await bookingsService.create(
+      makeDto(hotelId, roomId) as never,
+      customer,
+    );
+
+    await paymentsService.initiatePayment(
+      booking.id,
+      { payment_method: PaymentMethod.CASH },
+      customer,
+    );
+    await bookingRepo.update(booking.id, {
+      check_in_date: addDays(today, -3),
+      check_out_date: addDays(today, -1),
+    });
+    await bookingsService.completeBookingById(booking.id);
+
+    return bookingRepo.findOneByOrFail({ id: booking.id });
+  }
+
   beforeAll(async () => {
     customer.sub = (await seedUser('customer@example.com')).id;
     otherCustomer.sub = (await seedUser('other@example.com')).id;
@@ -342,6 +384,7 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
   beforeEach(async () => {
     await db.query(
       `TRUNCATE TABLE
+        "reviews",
         "booking_status_history",
         "payments",
         "booking_item_nights",
@@ -1132,6 +1175,383 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
       expect(await bookingsService.completeBookingById(booking.id)).toBe(
         false,
       );
+    });
+  });
+
+  describe('reviews (cross-module integration)', () => {
+    const customerRequester = () => ({
+      sub: customer.sub,
+      roles: [RoleEnum.CUSTOMER],
+    });
+    const otherCustomerRequester = () => ({
+      sub: otherCustomer.sub,
+      roles: [RoleEnum.CUSTOMER],
+    });
+    const adminRequester = () => ({
+      sub: admin.sub,
+      roles: [RoleEnum.ADMIN],
+    });
+
+    async function seedRentedHotel(): Promise<{
+      hotel: HotelEntity;
+      room: RoomEntity;
+      partnerUser: UserEntity;
+    }> {
+      const seeded = await seedHotelAndRoom();
+      await seedInventory(seeded.room.id, checkIn);
+      await seedInventory(seeded.room.id, addDays(checkIn, 1));
+
+      return seeded;
+    }
+
+    it('creates a review from a completed booking and derives customer and hotel', async () => {
+      const { hotel, room } = await seedRentedHotel();
+      const booking = await seedCompletedBooking(hotel.id, room.id);
+
+      const review = await reviewsService.create(
+        {
+          booking_id: booking.id,
+          rating: 5,
+          comment: '  Excellent stay.  ',
+        },
+        customerRequester(),
+      );
+
+      expect(review.booking_id).toBe(booking.id);
+      expect(review.customer_id).toBe(customer.sub);
+      expect(review.hotel_id).toBe(hotel.id);
+      expect(review.comment).toBe('Excellent stay.');
+
+      const stored = await reviewRepo.findOneByOrFail({ id: review.id });
+      expect(stored).toMatchObject({
+        booking_id: booking.id,
+        customer_id: customer.sub,
+        hotel_id: hotel.id,
+        rating: 5,
+      });
+    });
+
+    it('allows a review only after the completion cron completes a past booking', async () => {
+      const { hotel, room } = await seedRentedHotel();
+      const created = await bookingsService.create(
+        makeDto(hotel.id, room.id) as never,
+        customerRequester(),
+      );
+
+      await paymentsService.initiatePayment(
+        created.id,
+        { payment_method: PaymentMethod.CASH },
+        customerRequester(),
+      );
+      await bookingRepo.update(created.id, {
+        check_in_date: addDays(today, -3),
+        check_out_date: addDays(today, -1),
+      });
+
+      // Still CONFIRMED: the review is rejected before the scheduler runs.
+      await expect(
+        reviewsService.create(
+          { booking_id: created.id, rating: 4 },
+          customerRequester(),
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      await bookingsService.completePastBookings();
+
+      const stored = await bookingRepo.findOneByOrFail({ id: created.id });
+      expect(stored.status).toBe(BookingStatus.COMPLETED);
+
+      const review = await reviewsService.create(
+        { booking_id: created.id, rating: 4 },
+        customerRequester(),
+      );
+      expect(review.hotel_id).toBe(hotel.id);
+    });
+
+    it('rejects a COMPLETED booking whose check-out date is still in the future', async () => {
+      const { hotel, room } = await seedRentedHotel();
+      const booking = await bookingsService.create(
+        makeDto(hotel.id, room.id) as never,
+        customerRequester(),
+      );
+
+      await bookingRepo.update(booking.id, {
+        status: BookingStatus.COMPLETED,
+        completed_at: new Date(),
+        check_out_date: addDays(today, 2),
+      });
+
+      await expect(
+        reviewsService.create(
+          { booking_id: booking.id, rating: 5 },
+          customerRequester(),
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(await reviewRepo.count({ where: { booking_id: booking.id } })).toBe(
+        0,
+      );
+    });
+
+    it("hides another customer's booking and review", async () => {
+      const { hotel, room } = await seedRentedHotel();
+      const booking = await seedCompletedBooking(hotel.id, room.id);
+
+      await expect(
+        reviewsService.create(
+          { booking_id: booking.id, rating: 5 },
+          otherCustomerRequester(),
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      const review = await reviewsService.create(
+        { booking_id: booking.id, rating: 5 },
+        customerRequester(),
+      );
+
+      await expect(
+        reviewsService.findOne(review.id, otherCustomerRequester()),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(
+        reviewsService.update(
+          review.id,
+          { rating: 1 },
+          otherCustomerRequester(),
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(
+        reviewsService.remove(review.id, otherCustomerRequester()),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      const stored = await reviewRepo.findOneByOrFail({ id: review.id });
+      expect(stored.rating).toBe(5);
+      expect(stored.deleted_at).toBeNull();
+    });
+
+    it('recalculates public aggregates after a customer soft deletes a review', async () => {
+      const { hotel, room } = await seedRentedHotel();
+      const firstBooking = await seedCompletedBooking(hotel.id, room.id);
+      const secondBooking = await seedCompletedBooking(hotel.id, room.id);
+
+      const first = await reviewsService.create(
+        { booking_id: firstBooking.id, rating: 5 },
+        customerRequester(),
+      );
+      await reviewsService.create(
+        { booking_id: secondBooking.id, rating: 3 },
+        customerRequester(),
+      );
+
+      const before = await reviewsService.getHotelSummary(hotel.id);
+      expect(before).toMatchObject({
+        average_rating: 4,
+        total_reviews: 2,
+        rating_distribution: { '1': 0, '2': 0, '3': 1, '4': 0, '5': 1 },
+      });
+      expect(
+        (
+          await reviewsService.findPublicByHotel(hotel.id, {
+            page: 1,
+            limit: 10,
+          } as never)
+        ).meta.total,
+      ).toBe(2);
+      expect((await hotelsService.findPublicOne(hotel.slug)).average_rating).toBe(
+        4,
+      );
+
+      await reviewsService.remove(first.id, customerRequester());
+
+      const after = await reviewsService.getHotelSummary(hotel.id);
+      expect(after).toMatchObject({
+        average_rating: 3,
+        total_reviews: 1,
+        rating_distribution: { '1': 0, '2': 0, '3': 1, '4': 0, '5': 0 },
+      });
+      expect(
+        (
+          await reviewsService.findPublicByHotel(hotel.id, {
+            page: 1,
+            limit: 10,
+          } as never)
+        ).meta.total,
+      ).toBe(1);
+
+      const hotelDetail = await hotelsService.findPublicOne(hotel.slug);
+      expect(hotelDetail.total_reviews).toBe(1);
+      expect(hotelDetail.average_rating).toBe(3);
+
+      // The unique booking_id index still points at the soft-deleted row, so
+      // the same booking cannot be reviewed twice.
+      await expect(
+        reviewsService.create(
+          { booking_id: firstBooking.id, rating: 2 },
+          customerRequester(),
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('scopes partner listings and replies to owned hotels without changing ratings', async () => {
+      const owned = await seedRentedHotel();
+      const other = await seedRentedHotel();
+      const ownedBooking = await seedCompletedBooking(owned.hotel.id, owned.room.id);
+      const otherBooking = await seedCompletedBooking(other.hotel.id, other.room.id);
+
+      const ownedReview = await reviewsService.create(
+        { booking_id: ownedBooking.id, rating: 4 },
+        customerRequester(),
+      );
+      await reviewsService.create(
+        { booking_id: otherBooking.id, rating: 2 },
+        customerRequester(),
+      );
+
+      const owner = {
+        sub: owned.partnerUser.id,
+        roles: [RoleEnum.PARTNER],
+      };
+      const outsider = {
+        sub: other.partnerUser.id,
+        roles: [RoleEnum.PARTNER],
+      };
+
+      const list = await reviewsService.findPartnerByHotel(
+        owned.hotel.id,
+        { page: 1, limit: 10 } as never,
+        owner,
+      );
+      expect(list.meta.total).toBe(1);
+      expect(list.items[0].id).toBe(ownedReview.id);
+
+      await expect(
+        reviewsService.findPartnerByHotel(
+          owned.hotel.id,
+          { page: 1, limit: 10 } as never,
+          outsider,
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(
+        reviewsService.reply(
+          ownedReview.id,
+          { partner_reply: 'Thanks' },
+          outsider,
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      const replied = await reviewsService.reply(
+        ownedReview.id,
+        { partner_reply: '  Thank you  ' },
+        owner,
+      );
+      expect(replied.partner_reply).toBe('Thank you');
+
+      const summary = await reviewsService.getHotelSummary(owned.hotel.id);
+      expect(summary.average_rating).toBe(4);
+      expect(summary.total_reviews).toBe(1);
+    });
+
+    it('removes an admin-moderated review from public results and aggregates', async () => {
+      const { hotel, room } = await seedRentedHotel();
+      const firstBooking = await seedCompletedBooking(hotel.id, room.id);
+      const secondBooking = await seedCompletedBooking(hotel.id, room.id);
+
+      const moderated = await reviewsService.create(
+        { booking_id: firstBooking.id, rating: 5 },
+        customerRequester(),
+      );
+      await reviewsService.create(
+        { booking_id: secondBooking.id, rating: 2 },
+        customerRequester(),
+      );
+
+      await reviewsService.adminRemove(moderated.id, adminRequester());
+
+      expect(
+        (
+          await reviewsService.adminFindAll(
+            { page: 1, limit: 10 } as never,
+            adminRequester(),
+          )
+        ).meta.total,
+      ).toBe(1);
+      await expect(
+        reviewsService.adminFindOne(moderated.id, adminRequester()),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      const publicList = await reviewsService.findPublicByHotel(hotel.id, {
+        page: 1,
+        limit: 10,
+      } as never);
+      expect(publicList.meta.total).toBe(1);
+      expect(publicList.items[0].rating).toBe(2);
+
+      const summary = await reviewsService.getHotelSummary(hotel.id);
+      expect(summary.average_rating).toBe(2);
+      expect(summary.total_reviews).toBe(1);
+    });
+
+    it('enforces the unique booking_id constraint in the database', async () => {
+      const { hotel, room } = await seedRentedHotel();
+      const booking = await seedCompletedBooking(hotel.id, room.id);
+
+      await reviewsService.create(
+        { booking_id: booking.id, rating: 4 },
+        customerRequester(),
+      );
+
+      const duplicate = reviewRepo.create({
+        booking_id: booking.id,
+        customer_id: customer.sub,
+        hotel_id: hotel.id,
+        rating: 1,
+        comment: null,
+        partner_reply: null,
+        replied_at: null,
+      });
+
+      await expect(reviewRepo.save(duplicate)).rejects.toMatchObject({
+        driverError: { code: '23505' },
+      });
+      expect(await reviewRepo.count({ where: { booking_id: booking.id } })).toBe(
+        1,
+      );
+    });
+
+    it('adds rating summaries to paginated public hotel listings and empty hotels', async () => {
+      const reviewed = await seedRentedHotel();
+      const empty = await seedRentedHotel();
+      const booking = await seedCompletedBooking(
+        reviewed.hotel.id,
+        reviewed.room.id,
+      );
+
+      await reviewsService.create(
+        { booking_id: booking.id, rating: 4 },
+        customerRequester(),
+      );
+
+      const firstPage = await hotelsService.findPublicAll({
+        page: 1,
+        limit: 1,
+      } as never);
+      expect(firstPage.meta.total).toBe(2);
+      expect(firstPage.meta.total_pages).toBe(2);
+      expect(firstPage.items).toHaveLength(1);
+
+      const all = await hotelsService.findPublicAll({
+        page: 1,
+        limit: 10,
+      } as never);
+      const reviewedView = all.items.find((item) => item.id === reviewed.hotel.id);
+      const emptyView = all.items.find((item) => item.id === empty.hotel.id);
+
+      expect(reviewedView).toMatchObject({
+        average_rating: 4,
+        total_reviews: 1,
+      });
+      expect(emptyView).toMatchObject({
+        average_rating: 0,
+        total_reviews: 0,
+      });
     });
   });
 });

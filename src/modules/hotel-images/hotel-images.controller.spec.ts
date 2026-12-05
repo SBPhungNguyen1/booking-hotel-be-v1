@@ -1,9 +1,13 @@
 import { Test, TestingModule } from '@nestjs/testing';
 
+import { IS_OPTIONAL_AUTH_KEY } from '../../common/decorators/optional-auth.decorator.js';
 import { IS_PUBLIC_KEY } from '../../common/decorators/public.decorator.js';
 import { ROLES_KEY } from '../../common/decorators/role.decorator.js';
 import { RoleEnum } from '../../common/enums/roles.enum.js';
-import type { RequestWithUser } from '../../common/types/request-with-user.type.js';
+import type {
+  RequestWithOptionalUser,
+  RequestWithUser,
+} from '../../common/types/request-with-user.type.js';
 import type { CreateHotelImageDto } from './dto/create-hotel-image.dto.js';
 import type { UpdateHotelImageDto } from './dto/update-hotel-image.dto.js';
 import { HotelImagesController } from './hotel-images.controller.js';
@@ -48,22 +52,27 @@ describe('HotelImagesController', () => {
     Object.getOwnPropertyDescriptor(HotelImagesController.prototype, name)
       ?.value;
 
-  it('marks only the image list as public', () => {
+  it('marks only the image list as optionally authenticated', () => {
+    expect(
+      Reflect.getMetadata(IS_OPTIONAL_AUTH_KEY, methodValue('findAll')),
+    ).toBe(true);
     expect(Reflect.getMetadata(IS_PUBLIC_KEY, methodValue('findAll'))).toBe(
-      true,
+      undefined,
     );
-    expect(
-      Reflect.getMetadata(IS_PUBLIC_KEY, methodValue('create')),
-    ).toBeUndefined();
-    expect(
-      Reflect.getMetadata(IS_PUBLIC_KEY, methodValue('update')),
-    ).toBeUndefined();
-    expect(
-      Reflect.getMetadata(IS_PUBLIC_KEY, methodValue('setThumbnail')),
-    ).toBeUndefined();
-    expect(
-      Reflect.getMetadata(IS_PUBLIC_KEY, methodValue('remove')),
-    ).toBeUndefined();
+
+    for (const name of [
+      'create',
+      'update',
+      'setThumbnail',
+      'remove',
+    ] as const) {
+      expect(
+        Reflect.getMetadata(IS_OPTIONAL_AUTH_KEY, methodValue(name)),
+      ).toBeUndefined();
+      expect(
+        Reflect.getMetadata(IS_PUBLIC_KEY, methodValue(name)),
+      ).toBeUndefined();
+    }
   });
 
   it('requires PARTNER or ADMIN for every write operation', () => {
@@ -80,10 +89,24 @@ describe('HotelImagesController', () => {
     }
   });
 
-  it('delegates listing to the service', async () => {
-    await controller.findAll('hotel-1');
+  it('delegates listing to the service with the optional authenticated user', async () => {
+    await controller.findAll('hotel-1', request);
 
-    expect(hotelImagesService.findAll).toHaveBeenCalledWith('hotel-1');
+    expect(hotelImagesService.findAll).toHaveBeenCalledWith(
+      'hotel-1',
+      request.user,
+    );
+  });
+
+  it('delegates anonymous listing without a user', async () => {
+    const anonymousRequest = {} as RequestWithOptionalUser;
+
+    await controller.findAll('hotel-1', anonymousRequest);
+
+    expect(hotelImagesService.findAll).toHaveBeenCalledWith(
+      'hotel-1',
+      undefined,
+    );
   });
 
   it('delegates create with the authenticated user', async () => {

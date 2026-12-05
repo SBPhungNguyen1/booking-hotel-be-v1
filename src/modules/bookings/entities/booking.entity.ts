@@ -5,6 +5,7 @@ import {
   JoinColumn,
   ManyToOne,
   OneToMany,
+  OneToOne,
 } from 'typeorm';
 import type { Relation } from 'typeorm';
 
@@ -13,6 +14,7 @@ import { UserEntity } from '../../users/entities/user.entity.js';
 import { BookingStatus } from '../../../common/enums/booking.enum.js';
 import { BookingItemEntity } from '../../booking-items/entities/booking-item.entity.js';
 import { PaymentEntity } from '../../payments/entities/payment.entity.js';
+import { ReviewEntity } from '../../reviews/entities/review.entity.js';
 
 @Entity('bookings')
 @Index(['booking_code'], { unique: true })
@@ -94,4 +96,8 @@ export class BookingEntity extends BaseEntity {
   // payments
   @OneToMany(() => PaymentEntity, (payment) => payment.booking)
   payments!: Relation<PaymentEntity[]>;
+
+  // review
+  @OneToOne(() => ReviewEntity, (review) => review.booking)
+  review!: Relation<ReviewEntity> | null;
 }

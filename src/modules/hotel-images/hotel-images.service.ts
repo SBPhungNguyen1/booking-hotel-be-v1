@@ -56,6 +56,12 @@ export class HotelImagesService {
 
   // Ownership is always resolved from the verified JWT through
   // Hotel -> PartnerProfile -> User. Nothing from the request body is used.
+  private async findPartnerFor(
+    requester: Requester,
+  ): Promise<PartnerEntity | null> {
+    return this.partnerRepo.findOne({ where: { user_id: requester.sub } });
+  }
+
   private async assertCanManageHotel(
     hotelId: string,
     requester: Requester,
@@ -79,9 +85,7 @@ export class HotelImagesService {
       );
     }
 
-    const partner = await this.partnerRepo.findOne({
-      where: { user_id: requester.sub },
-    });
+    const partner = await this.findPartnerFor(requester);
 
     if (!partner) {
       throw new NotFoundException(this.i18n.t('errors.partner.notFound'));
@@ -95,6 +99,52 @@ export class HotelImagesService {
     // Another partner's hotel is reported as missing so ownership is not
     // disclosed to callers.
     if (!hotel) {
+      throw new NotFoundException(this.i18n.t('errors.hotel.notFound'));
+    }
+  }
+
+  // Reads are additive: ADMIN sees any hotel, a PARTNER sees its own hotel in
+  // any lifecycle status, and every caller keeps the public view of an
+  // approved hotel. Anything else is reported as missing so ownership and the
+  // existence of private hotels are not disclosed.
+  private async assertCanViewHotel(
+    hotelId: string,
+    requester?: Requester,
+  ): Promise<void> {
+    if (requester && this.hasRole(requester, RoleEnum.ADMIN)) {
+      const hotel = await this.hotelRepo.findOne({
+        where: { id: hotelId },
+        select: { id: true },
+      });
+
+      if (!hotel) {
+        throw new NotFoundException(this.i18n.t('errors.hotel.notFound'));
+      }
+
+      return;
+    }
+
+    if (requester && this.hasRole(requester, RoleEnum.PARTNER)) {
+      const partner = await this.findPartnerFor(requester);
+
+      if (partner) {
+        const ownedHotel = await this.hotelRepo.findOne({
+          where: { id: hotelId, partner_id: partner.id },
+          select: { id: true },
+        });
+
+        if (ownedHotel) {
+          return;
+        }
+      }
+    }
+
+    const publicHotel = await this.hotelRepo.findOne({
+      where: { id: hotelId, status: HotelStatus.APPROVED },
+      select: { id: true },
+    });
+
+    if (!publicHotel) {
       throw new NotFoundException(this.i18n.t('errors.hotel.notFound'));
     }
   }
@@ -145,17 +195,14 @@ export class HotelImagesService {
     }
   }
 
-  async findAll(hotelId: string): Promise<HotelImageResponseDto[]> {
-    // Images are public only when the hotel itself is publicly visible.
-    const hotel = await this.hotelRepo.findOne({
-      where: { id: hotelId, status: HotelStatus.APPROVED },
-      select: { id: true },
-    });
+  async findAll(
+    hotelId: string,
+    requester?: Requester,
+  ): Promise<HotelImageResponseDto[]> {
+    await this.assertCanViewHotel(hotelId, requester);
 
-    if (!hotel) {
-      throw new NotFoundException(this.i18n.t('errors.hotel.notFound'));
-    }
-
+    // Soft-deleted images are excluded by TypeORM's default delete-date
+    // filter, so normal listings only contain active rows.
     const images = await this.imageRepo.find({
       where: { hotel_id: hotelId },
       order: { display_order: 'ASC' },

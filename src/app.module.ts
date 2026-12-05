@@ -29,6 +29,7 @@ import { BookingsModule } from './modules/bookings/bookings.module.js';
 import { BookingItemsModule } from './modules/booking-items/booking-items.module.js';
 import { BookingItemNightsModule } from './modules/booking-item-nights/booking-item-nights.module.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
+import { ReviewsModule } from './modules/reviews/reviews.module.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
@@ -91,6 +92,7 @@ const __dirname = dirname(__filename);
     BookingItemsModule,
     BookingItemNightsModule,
     PaymentsModule,
+    ReviewsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

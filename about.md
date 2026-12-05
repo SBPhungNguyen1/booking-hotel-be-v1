@@ -611,6 +611,7 @@ Rules:
 The following Mermaid ER diagram represents the overall database structure, including Phase 2 entities.
 
 ```mermaid
+
 erDiagram
     USERS {
         uuid id PK
@@ -764,6 +765,23 @@ erDiagram
         timestamptz updated_at
     }
 
+    CANCELLATION_POLICIES {
+        uuid id PK
+        varchar name
+        text description
+        boolean is_active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    CANCELLATION_POLICY_RULES {
+        uuid id PK
+        uuid policy_id FK
+        int hours_before_checkin
+        decimal refund_percentage
+        int display_order
+    }
+
     BOOKINGS {
         uuid id PK
         varchar booking_code UK
@@ -784,6 +802,10 @@ erDiagram
         timestamptz expires_at
         timestamptz confirmed_at
         timestamptz cancelled_at
+        text cancellation_reason
+        decimal cancellation_fee
+        decimal refundable_amount
+        jsonb cancellation_policy_snapshot
         timestamptz created_at
         timestamptz updated_at
     }
@@ -834,6 +856,23 @@ erDiagram
         timestamptz updated_at
     }
 
+    REFUNDS {
+        uuid id PK
+        uuid payment_id FK
+        decimal amount
+        char currency
+        varchar status
+        varchar reason
+        varchar provider_refund_id
+        varchar idempotency_key UK
+        text failure_reason
+        timestamptz requested_at
+        timestamptz processed_at
+        timestamptz failed_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
     REVIEWS {
         uuid id PK
         uuid booking_id FK
@@ -870,6 +909,11 @@ erDiagram
     BOOKINGS ||--o{ BOOKING_STATUS_HISTORY : tracks
     USERS ||--o{ BOOKING_STATUS_HISTORY : changes
     BOOKINGS ||--o{ PAYMENTS : receives
+
+    CANCELLATION_POLICIES ||--|{ CANCELLATION_POLICY_RULES : defines
+    BOOKINGS }o--|| CANCELLATION_POLICIES : snapshots_from
+
+    PAYMENTS ||--o{ REFUNDS : refunded_by
 
     BOOKINGS ||--o| REVIEWS : reviewed_in
     USERS ||--o{ REVIEWS : writes

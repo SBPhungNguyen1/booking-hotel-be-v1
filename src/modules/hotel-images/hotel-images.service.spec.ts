@@ -138,17 +138,51 @@ describe('HotelImagesService', () => {
   });
 
   describe('findAll', () => {
-    it('returns only images of a publicly visible hotel ordered by display_order', async () => {
+    const customer = {
+      sub: 'customer-1',
+      roles: [RoleEnum.CUSTOMER],
+    };
+    const otherPartnerHotelId = 'hotel-2';
+
+    const mockHotels = (...hotels: HotelEntity[]): void => {
+      hotelRepo.findOne.mockImplementation(
+        async (options: { where?: Record<string, unknown> }) => {
+          if (!options.where) {
+            return null;
+          }
+
+          return (
+            hotels.find((hotel) =>
+              Object.entries(options.where ?? {}).every(
+                ([key, value]) =>
+                  (hotel as unknown as Record<string, unknown>)[key] === value,
+              ),
+            ) ?? null
+          );
+        },
+      );
+    };
+
+    const approvedHotel = (): HotelEntity =>
+      makeHotel({
+        id: 'hotel-1',
+        partner_id: 'partner-1',
+        status: HotelStatus.APPROVED,
+      });
+
+    it('returns public images of an approved hotel to an unauthenticated visitor', async () => {
       const first = makeImage({ display_order: 0 });
       const second = makeImage({
         id: 'image-2',
         image_url: 'https://example.com/image-2.jpg',
         display_order: 1,
       });
+      mockHotels(approvedHotel());
       imageRepo.find.mockResolvedValueOnce([first, second]);
 
       const result = await service.findAll('hotel-1');
 
+      expect(partnerRepo.findOne).not.toHaveBeenCalled();
       expect(hotelRepo.findOne).toHaveBeenCalledWith({
         where: { id: 'hotel-1', status: HotelStatus.APPROVED },
         select: { id: true },
@@ -173,14 +207,162 @@ describe('HotelImagesService', () => {
       ]);
     });
 
-    it('hides images of a hotel that is not approved or does not exist', async () => {
-      hotelRepo.findOne.mockResolvedValueOnce(null);
+    it.each([
+      HotelStatus.DRAFT,
+      HotelStatus.PENDING_APPROVAL,
+      HotelStatus.REJECTED,
+      HotelStatus.SUSPENDED,
+    ])(
+      'hides a %s hotel from an unauthenticated visitor',
+      async (status) => {
+        mockHotels(
+          makeHotel({ id: 'hotel-1', partner_id: 'partner-1', status }),
+        );
 
-      await expect(service.findAll('hotel-1')).rejects.toBeInstanceOf(
+        await expect(service.findAll('hotel-1')).rejects.toBeInstanceOf(
+          NotFoundException,
+        );
+
+        expect(imageRepo.find).not.toHaveBeenCalled();
+      },
+    );
+
+    it('returns not found for a nonexistent hotel', async () => {
+      mockHotels();
+
+      await expect(service.findAll('missing-hotel')).rejects.toBeInstanceOf(
         NotFoundException,
       );
 
       expect(imageRepo.find).not.toHaveBeenCalled();
+    });
+
+    it('lets a customer list images of an approved hotel only', async () => {
+      mockHotels(approvedHotel());
+      imageRepo.find.mockResolvedValueOnce([makeImage()]);
+
+      const result = await service.findAll('hotel-1', customer);
+
+      expect(partnerRepo.findOne).not.toHaveBeenCalled();
+      expect(result).toHaveLength(1);
+    });
+
+    it('hides a non-approved hotel from a customer', async () => {
+      mockHotels(
+        makeHotel({
+          id: 'hotel-1',
+          partner_id: 'partner-1',
+          status: HotelStatus.DRAFT,
+        }),
+      );
+
+      await expect(
+        service.findAll('hotel-1', customer),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it.each([
+      HotelStatus.DRAFT,
+      HotelStatus.PENDING_APPROVAL,
+      HotelStatus.APPROVED,
+      HotelStatus.REJECTED,
+      HotelStatus.SUSPENDED,
+    ])(
+      'lets a partner list images of their own %s hotel',
+      async (status) => {
+        const partner = makePartner();
+        const hotel = makeHotel({
+          id: 'hotel-1',
+          partner_id: partner.id,
+          status,
+        });
+        partnerRepo.findOne.mockResolvedValueOnce(partner);
+        mockHotels(hotel);
+        imageRepo.find.mockResolvedValueOnce([makeImage()]);
+
+        const result = await service.findAll('hotel-1', requester);
+
+        expect(imageRepo.find).toHaveBeenCalledWith({
+          where: { hotel_id: 'hotel-1' },
+          order: { display_order: 'ASC' },
+        });
+        expect(result).toHaveLength(1);
+      },
+    );
+
+    it("does not let a partner list a private hotel owned by another partner", async () => {
+      partnerRepo.findOne.mockResolvedValueOnce(makePartner());
+      mockHotels(
+        makeHotel({
+          id: otherPartnerHotelId,
+          partner_id: 'partner-2',
+          status: HotelStatus.DRAFT,
+        }),
+      );
+
+      await expect(
+        service.findAll(otherPartnerHotelId, requester),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(imageRepo.find).not.toHaveBeenCalled();
+    });
+
+    it("falls back to the public view for another partner's approved hotel", async () => {
+      partnerRepo.findOne.mockResolvedValueOnce(makePartner());
+      mockHotels(
+        makeHotel({
+          id: otherPartnerHotelId,
+          partner_id: 'partner-2',
+          status: HotelStatus.APPROVED,
+        }),
+      );
+      imageRepo.find.mockResolvedValueOnce([makeImage()]);
+
+      await expect(
+        service.findAll(otherPartnerHotelId, requester),
+      ).resolves.toHaveLength(1);
+    });
+
+    it.each([
+      HotelStatus.DRAFT,
+      HotelStatus.PENDING_APPROVAL,
+      HotelStatus.APPROVED,
+      HotelStatus.REJECTED,
+      HotelStatus.SUSPENDED,
+    ])('lets an admin list images of a %s hotel', async (status) => {
+      mockHotels(
+        makeHotel({
+          id: 'hotel-1',
+          partner_id: 'partner-1',
+          status,
+        }),
+      );
+      imageRepo.find.mockResolvedValueOnce([makeImage()]);
+
+      const result = await service.findAll('hotel-1', admin);
+
+      expect(partnerRepo.findOne).not.toHaveBeenCalled();
+      expect(hotelRepo.findOne).toHaveBeenCalledWith({
+        where: { id: 'hotel-1' },
+        select: { id: true },
+      });
+      expect(result).toHaveLength(1);
+    });
+
+    it('does not request soft-deleted images', async () => {
+      mockHotels(approvedHotel());
+      imageRepo.find.mockResolvedValueOnce([makeImage()]);
+
+      await service.findAll('hotel-1');
+
+      // The repository applies TypeORM's delete-date filter by default.
+      expect(imageRepo.find).toHaveBeenCalledWith({
+        where: { hotel_id: 'hotel-1' },
+        order: { display_order: 'ASC' },
+      });
+      expect(imageRepo.find.mock.calls[0]?.[0]).not.toHaveProperty(
+        'withDeleted',
+      );
     });
   });
 
@@ -331,6 +513,33 @@ describe('HotelImagesService', () => {
 
       expect(imageTxRepo.findOne).not.toHaveBeenCalled();
     });
+
+    it('rejects updates from a customer', async () => {
+      await expect(
+        service.update(
+          'hotel-1',
+          'image-1',
+          { display_order: 1 },
+          { sub: 'customer-1', roles: [RoleEnum.CUSTOMER] },
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(imageTxRepo.findOne).not.toHaveBeenCalled();
+    });
+
+    it('allows an admin to update an image of any hotel', async () => {
+      imageTxRepo.findOne.mockResolvedValueOnce(makeImage());
+
+      const result = await service.update(
+        'hotel-1',
+        'image-1',
+        { display_order: 7 },
+        admin,
+      );
+
+      expect(partnerRepo.findOne).not.toHaveBeenCalled();
+      expect(result.display_order).toBe(7);
+    });
   });
 
   describe('setThumbnail', () => {
@@ -435,6 +644,27 @@ describe('HotelImagesService', () => {
           roles: [RoleEnum.CUSTOMER],
         }),
       ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it("rejects deletion for another partner's hotel", async () => {
+      hotelRepo.findOne.mockResolvedValueOnce(null);
+
+      await expect(
+        service.remove('hotel-2', 'image-1', requester),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(imageTxRepo.softDelete).not.toHaveBeenCalled();
+    });
+
+    it('allows an admin to delete an image of any hotel', async () => {
+      imageTxRepo.findOne.mockResolvedValueOnce(
+        makeImage({ is_thumbnail: false }),
+      );
+
+      await service.remove('hotel-1', 'image-1', admin);
+
+      expect(partnerRepo.findOne).not.toHaveBeenCalled();
+      expect(imageTxRepo.softDelete).toHaveBeenCalledWith('image-1');
     });
   });
 });

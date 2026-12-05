@@ -19,6 +19,8 @@ import { AmenityEntity } from '../amenities/entities/amenity.entity.js';
 import { HotelImageResponseDto } from '../hotel-images/dto/hotel-image-response.dto.js';
 import { HotelImageEntity } from '../hotel-images/entities/hotel-image.entity.js';
 import { PartnerEntity } from '../partners/entities/partner.entity.js';
+import type { HotelRatingAggregate } from '../reviews/dto/review-summary.dto.js';
+import { ReviewsService } from '../reviews/reviews.service.js';
 import { CreateHotelDto } from './dto/create-hotel.dto.js';
 import { QueryAdminHotelDto } from './dto/query-admin-hotel.dto.js';
 import { HOTEL_SORT_FIELDS, QueryHotelDto } from './dto/query-hotel.dto.js';
@@ -45,9 +47,12 @@ type PublicHotelView = Omit<
   | 'amenities'
   | 'images'
   | 'rooms'
+  | 'reviews'
 > & {
   amenities?: AmenityEntity[];
   images?: HotelImageResponseDto[];
+  average_rating: number;
+  total_reviews: number;
 };
 
 function isUniqueViolation(error: unknown): boolean {
@@ -77,6 +82,7 @@ export class HotelsService {
     @InjectRepository(HotelImageEntity)
     private readonly imageRepo: Repository<HotelImageEntity>,
 
+    private readonly reviewsService: ReviewsService,
     private readonly i18n: I18nService,
   ) {}
 
@@ -509,7 +515,20 @@ export class HotelsService {
       (await this.loadImagesForHotels([hotel.id])).get(hotel.id) ?? [];
   }
 
-  private toPublicHotel(hotel: HotelEntity): PublicHotelView {
+  // One grouped aggregate query per page keeps public hotel listings free of
+  // N+1 review queries.
+  private async loadRatingSummaries(
+    hotels: HotelEntity[],
+  ): Promise<Map<string, HotelRatingAggregate>> {
+    return this.reviewsService.getRatingSummaries(
+      hotels.map((hotel) => hotel.id),
+    );
+  }
+
+  private toPublicHotel(
+    hotel: HotelEntity,
+    rating?: HotelRatingAggregate,
+  ): PublicHotelView {
     const view: PublicHotelView = {
       id: hotel.id,
       created_at: hotel.created_at,
@@ -529,6 +548,8 @@ export class HotelsService {
       check_in_time: hotel.check_in_time,
       check_out_time: hotel.check_out_time,
       status: hotel.status,
+      average_rating: rating?.average_rating ?? 0,
+      total_reviews: rating?.total_reviews ?? 0,
     };
 
     if (hotel.amenities) {
@@ -922,9 +943,12 @@ export class HotelsService {
 
     const result = await this.paginate(qb, page, limit);
     await this.attachImages(result.items, this.includeImages(query.include));
+    const ratings = await this.loadRatingSummaries(result.items);
 
     return {
-      items: result.items.map((hotel) => this.toPublicHotel(hotel)),
+      items: result.items.map((hotel) =>
+        this.toPublicHotel(hotel, ratings.get(hotel.id)),
+      ),
       meta: result.meta,
     };
   }
@@ -949,10 +973,7 @@ export class HotelsService {
       );
     }
 
-    const nights = resolveStayNights(
-      query.check_in_date,
-      query.check_out_date,
-    );
+    const nights = resolveStayNights(query.check_in_date, query.check_out_date);
 
     if (nights.length === 0) {
       throw new BadRequestException(
@@ -1049,9 +1070,12 @@ export class HotelsService {
 
     const result = await this.paginate(qb, page, limit);
     await this.attachImages(result.items, this.includeImages(query.include));
+    const ratings = await this.loadRatingSummaries(result.items);
 
     return {
-      items: result.items.map((hotel) => this.toPublicHotel(hotel)),
+      items: result.items.map((hotel) =>
+        this.toPublicHotel(hotel, ratings.get(hotel.id)),
+      ),
       meta: result.meta,
     };
   }
@@ -1081,8 +1105,9 @@ export class HotelsService {
     }
 
     await this.attachImagesToHotel(hotel, includeImages);
+    const ratings = await this.loadRatingSummaries([hotel]);
 
-    return this.toPublicHotel(hotel);
+    return this.toPublicHotel(hotel, ratings.get(hotel.id));
   }
 
   async findPublicAmenities(slug: string): Promise<AmenityEntity[]> {

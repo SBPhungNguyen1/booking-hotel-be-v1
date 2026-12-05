@@ -19,10 +19,13 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 
-import { Public } from '../../common/decorators/public.decorator.js';
+import { OptionalAuth } from '../../common/decorators/optional-auth.decorator.js';
 import { Roles } from '../../common/decorators/role.decorator.js';
 import { RoleEnum } from '../../common/enums/roles.enum.js';
-import type { RequestWithUser } from '../../common/types/request-with-user.type.js';
+import type {
+  RequestWithOptionalUser,
+  RequestWithUser,
+} from '../../common/types/request-with-user.type.js';
 import { CreateHotelImageDto } from './dto/create-hotel-image.dto.js';
 import { HotelImageResponseDto } from './dto/hotel-image-response.dto.js';
 import { UpdateHotelImageDto } from './dto/update-hotel-image.dto.js';
@@ -33,9 +36,17 @@ import { HotelImagesService } from './hotel-images.service.js';
 export class HotelImagesController {
   constructor(private readonly hotelImagesService: HotelImagesService) {}
 
-  @Public()
+  @OptionalAuth()
   @Get()
-  @ApiOperation({ summary: 'List images of an approved hotel' })
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'List images of a hotel',
+    description:
+      'Anonymous visitors and customers only see images of an APPROVED hotel. ' +
+      'A partner can also list images of a hotel they own in any lifecycle status, ' +
+      'and an administrator can list images of any hotel, including hotels under moderation. ' +
+      'Authentication is optional: provide a bearer token to receive the elevated view.',
+  })
   @ApiParam({ name: 'hotelId', description: 'Hotel UUID', format: 'uuid' })
   @ApiResponse({
     status: HttpStatus.OK,
@@ -44,10 +55,14 @@ export class HotelImagesController {
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
-    description: 'Hotel not found or not publicly available',
+    description:
+      'Hotel not found, or it is not approved and the caller does not own it',
   })
-  findAll(@Param('hotelId', ParseUUIDPipe) hotelId: string) {
-    return this.hotelImagesService.findAll(hotelId);
+  findAll(
+    @Param('hotelId', ParseUUIDPipe) hotelId: string,
+    @Req() request: RequestWithOptionalUser,
+  ) {
+    return this.hotelImagesService.findAll(hotelId, request.user);
   }
 
   @Post()

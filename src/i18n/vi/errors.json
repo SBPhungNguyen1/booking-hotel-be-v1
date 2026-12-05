@@ -163,5 +163,19 @@
     "amountNotRepresentable": "Số tiền của đơn đặt phòng không thể biểu diễn bởi nhà cung cấp thanh toán này",
     "invalidSignature": "Chữ ký của nhà cung cấp không hợp lệ",
     "invalidCallback": "Dữ liệu callback của nhà cung cấp không hợp lệ"
+  },
+  "review": {
+    "notFound": "Không tìm thấy đánh giá",
+    "bookingNotFound": "Không tìm thấy đơn đặt phòng hoặc đơn không thuộc về khách hàng",
+    "createRequiresCustomer": "Chỉ khách hàng mới có thể tạo đánh giá",
+    "partnerRequiresPartner": "Chỉ đối tác mới có thể truy cập các thao tác đánh giá của đối tác",
+    "adminRequiresAdmin": "Chỉ quản trị viên mới có thể truy cập các thao tác quản trị đánh giá",
+    "bookingNotCompleted": "Đơn đặt phòng ở trạng thái {status} không thể được đánh giá",
+    "checkOutNotPassed": "Chỉ có thể đánh giá sau khi đã trả phòng",
+    "alreadyReviewed": "Đơn đặt phòng này đã được đánh giá",
+    "invalidBookingHotel": "Đơn đặt phòng không xác định được duy nhất một khách sạn",
+    "hotelNotEligible": "Khách sạn đã đặt không còn khả dụng để đánh giá",
+    "replyRequired": "Cần có nội dung phản hồi của đối tác",
+    "invalidPagination": "page và limit phải là giá trị phân trang hợp lệ"
   }
 }

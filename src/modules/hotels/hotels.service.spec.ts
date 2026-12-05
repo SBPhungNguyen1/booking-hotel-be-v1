@@ -13,6 +13,7 @@ import { RoleEnum } from '../../common/enums/roles.enum.js';
 import { AmenityEntity } from '../amenities/entities/amenity.entity.js';
 import { HotelImageEntity } from '../hotel-images/entities/hotel-image.entity.js';
 import { PartnerEntity } from '../partners/entities/partner.entity.js';
+import { ReviewsService } from '../reviews/reviews.service.js';
 import type { CreateHotelDto } from './dto/create-hotel.dto.js';
 import type { QueryAdminHotelDto } from './dto/query-admin-hotel.dto.js';
 import type { QueryHotelDto } from './dto/query-hotel.dto.js';
@@ -194,6 +195,10 @@ describe('HotelsService', () => {
     find: vi.fn(),
   };
 
+  const reviewsService = {
+    getRatingSummaries: vi.fn(async () => new Map()),
+  };
+
   const hotelTxRepo = {
     findOne: vi.fn(),
     save: vi.fn(),
@@ -274,6 +279,7 @@ describe('HotelsService', () => {
         { provide: getRepositoryToken(PartnerEntity), useValue: partnerRepo },
         { provide: getRepositoryToken(AmenityEntity), useValue: amenityRepo },
         { provide: getRepositoryToken(HotelImageEntity), useValue: imageRepo },
+        { provide: ReviewsService, useValue: reviewsService },
       ],
     }).compile();
 
@@ -862,6 +868,46 @@ describe('HotelsService', () => {
           sort_by: 'rejection_reason',
         } as unknown as QueryHotelDto),
       ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('attaches the rating summary to the public hotel detail', async () => {
+      hotelQueryBuilder.getOne.mockResolvedValueOnce(
+        makeHotel({ status: HotelStatus.APPROVED }),
+      );
+      reviewsService.getRatingSummaries.mockResolvedValueOnce(
+        new Map([
+          ['hotel-1', { average_rating: 4.6, total_reviews: 125 }],
+        ]),
+      );
+
+      const result = await service.findPublicOne('sunrise-hotel');
+
+      expect(result.average_rating).toBe(4.6);
+      expect(result.total_reviews).toBe(125);
+    });
+
+    it('loads rating summaries for a whole listing page in one query', async () => {
+      hotelQueryBuilder.getManyAndCount.mockResolvedValueOnce([
+        [approvedHotel],
+        1,
+      ]);
+      reviewsService.getRatingSummaries.mockResolvedValueOnce(
+        new Map([
+          ['hotel-1', { average_rating: 4.6, total_reviews: 125 }],
+        ]),
+      );
+
+      const result = await service.findPublicAll({
+        page: 1,
+        limit: 10,
+      } as QueryHotelDto);
+
+      expect(reviewsService.getRatingSummaries).toHaveBeenCalledTimes(1);
+      expect(reviewsService.getRatingSummaries).toHaveBeenCalledWith([
+        'hotel-1',
+      ]);
+      expect(result.items[0].average_rating).toBe(4.6);
+      expect(result.items[0].total_reviews).toBe(125);
     });
 
     it('returns an approved hotel by slug without moderation fields', async () => {

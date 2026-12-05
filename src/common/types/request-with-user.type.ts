@@ -12,3 +12,8 @@ export interface AuthenticatedUser {
 export interface RequestWithUser extends Request {
   user: AuthenticatedUser;
 }
+
+// Used by routes that allow both anonymous and authenticated callers.
+export interface RequestWithOptionalUser extends Request {
+  user?: AuthenticatedUser;
+}

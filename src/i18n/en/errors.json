@@ -163,5 +163,19 @@
     "amountNotRepresentable": "The booking amount cannot be represented by this payment provider",
     "invalidSignature": "The provider signature is invalid",
     "invalidCallback": "The provider callback payload is invalid"
+  },
+  "review": {
+    "notFound": "Review not found",
+    "bookingNotFound": "Booking not found or not owned by the customer",
+    "createRequiresCustomer": "Only customers can create reviews",
+    "partnerRequiresPartner": "Only partners can access partner review operations",
+    "adminRequiresAdmin": "Only administrators can access administrative review operations",
+    "bookingNotCompleted": "A booking with status {status} cannot be reviewed",
+    "checkOutNotPassed": "A booking can only be reviewed after check-out",
+    "alreadyReviewed": "This booking has already been reviewed",
+    "invalidBookingHotel": "The booking does not resolve to exactly one hotel",
+    "hotelNotEligible": "The booked hotel is no longer available for reviews",
+    "replyRequired": "A partner reply is required",
+    "invalidPagination": "page and limit must be valid pagination values"
   }
 }

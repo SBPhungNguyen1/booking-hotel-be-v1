@@ -14,6 +14,7 @@ import { OAuthAccountEntity } from '../../auth/entities/oauth-account.entity.js'
 import { PartnerEntity } from '../../partners/entities/partner.entity.js';
 import { BookingEntity } from '../../bookings/entities/booking.entity.js';
 import { BookingStatusHistoryEntity } from '../../bookings/entities/booking-status-history.entity.js';
+import { ReviewEntity } from '../../reviews/entities/review.entity.js';
 
 @Entity('users')
 export class UserEntity extends BaseEntity {
@@ -72,4 +73,8 @@ export class UserEntity extends BaseEntity {
     (history) => history.changed_by_user,
   )
   booking_status_changes!: Relation<BookingStatusHistoryEntity[]>;
+
+  // reviews
+  @OneToMany(() => ReviewEntity, (review) => review.customer)
+  reviews!: Relation<ReviewEntity[]>;
 }

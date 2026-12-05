@@ -29,6 +29,14 @@
     "imageUrl": "image_url must be a valid HTTP(S) URL",
     "displayOrder": "display_order must be a non-negative integer"
   },
+  "profile": {
+    "fullName": "full_name must be between 1 and 100 characters",
+    "phone": "phone must be a valid phone number with 6 to 20 characters",
+    "avatarUrl": "avatar_url must be a valid HTTP(S) URL"
+  },
+  "media": {
+    "purpose": "purpose must be one of AVATAR, HOTEL_IMAGE or ROOM_IMAGE"
+  },
   "roomInventory": {
     "date": "date must be a real calendar date in YYYY-MM-DD format",
     "startDate": "start_date must be a real calendar date in YYYY-MM-DD format",

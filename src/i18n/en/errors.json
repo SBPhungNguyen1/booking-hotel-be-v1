@@ -27,6 +27,18 @@
     "rolesNotFound": "One or more roles not found",
     "emailInUse": "Email is already in use by another account"
   },
+  "profile": {
+    "notFound": "Profile not found"
+  },
+  "media": {
+    "fileRequired": "An image file is required",
+    "unsupportedFormat": "Only JPEG, PNG and WebP images are supported",
+    "invalidContent": "The uploaded file is not a valid image",
+    "fileTooLarge": "The image exceeds the maximum file size of 10 MB",
+    "uploadFailed": "The image could not be uploaded, please try again",
+    "invalidPurpose": "The upload purpose is invalid",
+    "purposeForbidden": "You are not allowed to upload images for this purpose"
+  },
   "role": {
     "notFound": "No role found with this id"
   },

@@ -29,6 +29,14 @@
     "imageUrl": "image_url phải là URL HTTP(S) hợp lệ",
     "displayOrder": "display_order phải là số nguyên không âm"
   },
+  "profile": {
+    "fullName": "full_name phải có độ dài từ 1 đến 100 ký tự",
+    "phone": "phone phải là số điện thoại hợp lệ gồm 6 đến 20 ký tự",
+    "avatarUrl": "avatar_url phải là URL HTTP(S) hợp lệ"
+  },
+  "media": {
+    "purpose": "purpose phải là một trong AVATAR, HOTEL_IMAGE hoặc ROOM_IMAGE"
+  },
   "roomInventory": {
     "date": "date phải là ngày thực tế hợp lệ theo định dạng YYYY-MM-DD",
     "startDate": "start_date phải là ngày thực tế hợp lệ theo định dạng YYYY-MM-DD",

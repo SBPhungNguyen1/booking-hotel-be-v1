@@ -185,8 +185,112 @@ Provider callbacks must reach the raw-body endpoints:
 
 Frontend success redirects are never treated as proof of payment.
 
+### Profiles
+
+`ProfilesModule` exposes the personal account of the authenticated user. It
+reads and writes the existing `users` table (no `profiles` table exists) and the
+user id always comes from the verified JWT:
+
+- `GET /api/profiles/me` — the caller's `id`, `email`, `full_name`, `phone`,
+  `avatar_url`, `is_email_verified`, `created_at`, `updated_at`.
+- `PATCH /api/profiles/me` — partial update of `full_name`, `phone` and
+  `avatar_url` only. Email, password, verification state, account state, roles
+  and timestamps are rejected by the global whitelist pipe.
+
+Business information stays in `PartnersModule`.
+
+### ImageKit media uploads
+
+Images are uploaded to [ImageKit](https://imagekit.io) and only their CDN URLs
+are stored in the existing `users.avatar_url`, `hotel_images.image_url` and
+`room_images.image_url` columns. There is no `media_assets` table and no backend
+image proxy: clients render the returned CDN URL directly.
+
+The integration uses the official `@imagekit/nodejs` SDK (v7) and is isolated in
+`MediaModule`; other modules never import the SDK.
+
+Set the credentials from the ImageKit dashboard (Developer options → API keys,
+and the URL endpoint shown under the media library):
+
+```bash
+IMAGEKIT_PUBLIC_KEY=
+IMAGEKIT_PRIVATE_KEY=
+IMAGEKIT_URL_ENDPOINT=https://ik.imagekit.io/your_imagekit_id
+```
+
+`IMAGEKIT_PRIVATE_KEY` is server-side only: never expose it to a frontend build,
+nor commit it. The app validates `IMAGEKIT_PRIVATE_KEY` and
+`IMAGEKIT_URL_ENDPOINT` at startup, so it fails fast when ImageKit is not
+configured.
+
+#### Upload
+
+```http
+POST /api/media/images
+Authorization: Bearer <token>
+Content-Type: multipart/form-data
+
+file=<binary>
+purpose=AVATAR | HOTEL_IMAGE | ROOM_IMAGE
+```
+
+- `AVATAR` is open to any authenticated user.
+- `HOTEL_IMAGE` and `ROOM_IMAGE` require the `PARTNER` or `ADMIN` role.
+- JPEG, PNG and WebP only, maximum 10 MB. The MIME type and the file's magic
+  bytes are both validated; SVG, HTML, scripts and documents are rejected.
+- The backend chooses the folder (`booking-hotel/avatars`,
+  `booking-hotel/hotels`, `booking-hotel/rooms`); clients cannot submit a path.
+
+Example:
+
+```bash
+curl -X POST http://localhost:3001/api/media/images \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "file=@photo.jpg" \
+  -F "purpose=HOTEL_IMAGE"
+```
+
+The response `data` contains the ImageKit metadata:
+
+```json
+{
+  "url": "https://ik.imagekit.io/your_imagekit_id/booking-hotel/hotels/photo.jpg",
+  "fileId": "imagekit-file-id",
+  "filePath": "/booking-hotel/hotels/photo.jpg",
+  "name": "photo.jpg",
+  "size": 123456,
+  "width": 1200,
+  "height": 800,
+  "fileType": "image"
+}
+```
+
+#### Frontend flow
+
+1. Upload through `POST /api/media/images` with the right `purpose`.
+2. Keep the returned `url`.
+3. Persist it with the owning business API:
+   - avatar: `PATCH /api/profiles/me` with `{ "avatar_url": "<url>" }`;
+   - hotel: `POST /api/hotels/:hotelId/images` with `{ "image_url": "<url>" }`;
+   - room type: `POST /api/hotels/:hotelId/rooms/:roomId/images` with
+     `{ "image_url": "<url>" }`.
+
+Those endpoints still enforce Partner ownership of the hotel (and, for rooms,
+of the hotel the room type belongs to). Possessing an ImageKit URL never grants
+ownership of a hotel or room record.
+
+#### Orphaned files
+
+There is intentionally no `DELETE /api/media/images/:fileId`: the schema stores
+only URLs, so the backend cannot prove a file belongs to the resource being
+deleted. Removing an image row soft-deletes the record and leaves the ImageKit
+file in place. A safe cleanup job would need the `fileId` persisted per row (or a
+`media_assets` table) before any deletion API is exposed.
+
 ### Main endpoints
 
+- `GET|PATCH /api/profiles/me` — personal profile of the authenticated user.
+- `POST /api/media/images` — multipart image upload to ImageKit.
 - `GET /api/hotels/search` — stay-aware hotel search.
 - `POST /api/availability/check` — aggregate multi-room availability.
 - `POST /api/bookings/quote` — price/availability preview.

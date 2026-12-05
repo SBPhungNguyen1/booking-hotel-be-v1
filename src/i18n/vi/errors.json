@@ -27,6 +27,18 @@
     "rolesNotFound": "Không tìm thấy một hoặc nhiều vai trò",
     "emailInUse": "Email đã được sử dụng bởi tài khoản khác"
   },
+  "profile": {
+    "notFound": "Không tìm thấy hồ sơ cá nhân"
+  },
+  "media": {
+    "fileRequired": "Cần có tệp hình ảnh",
+    "unsupportedFormat": "Chỉ hỗ trợ hình ảnh JPEG, PNG và WebP",
+    "invalidContent": "Tệp đã tải lên không phải là hình ảnh hợp lệ",
+    "fileTooLarge": "Hình ảnh vượt quá dung lượng tối đa 10 MB",
+    "uploadFailed": "Không thể tải hình ảnh lên, vui lòng thử lại",
+    "invalidPurpose": "Mục đích tải lên không hợp lệ",
+    "purposeForbidden": "Bạn không được phép tải lên hình ảnh cho mục đích này"
+  },
   "role": {
     "notFound": "Không tìm thấy vai trò với id này"
   },

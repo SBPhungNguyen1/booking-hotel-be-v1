@@ -13,8 +13,6 @@ import { BookingStatus } from '../../../common/enums/booking.enum.js';
 import { BookingEntity } from './booking.entity.js';
 import { UserEntity } from '../../users/entities/user.entity.js';
 
-// Documented in about.md section 4.5. This table has no updated_at or
-// deleted_at columns, so it does not extend BaseEntity.
 @Entity('booking_status_history')
 @Index(['booking_id', 'created_at'])
 export class BookingStatusHistoryEntity {

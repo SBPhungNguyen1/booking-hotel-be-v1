@@ -1,9 +1,17 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import {
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+} from 'typeorm';
 import type { Relation } from 'typeorm';
 
 import { BaseEntity } from '../../../common/entities/base.entity.js';
 import { BookingEntity } from '../../bookings/entities/booking.entity.js';
 import { UserEntity } from '../../users/entities/user.entity.js';
+import { RefundEntity } from '../../refunds/entities/refund.entity.js';
 
 @Entity('payments')
 @Index(['booking_id'])
@@ -57,7 +65,7 @@ export class PaymentEntity extends BaseEntity {
   @Column({ type: 'timestamptz', nullable: true })
   failed_at!: Date | null;
 
-  // Set only when an authorised Partner or Admin records cash collection.
+  // cash only
   @Column({ type: 'uuid', nullable: true })
   collected_by_id!: string | null;
 
@@ -67,4 +75,8 @@ export class PaymentEntity extends BaseEntity {
 
   @Column({ type: 'timestamptz', nullable: true })
   collected_at!: Date | null;
+
+  // refund
+  @OneToMany(() => RefundEntity, (refund) => refund.payment)
+  refunds: Relation<RefundEntity[]>;
 }

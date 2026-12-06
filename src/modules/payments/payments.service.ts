@@ -13,7 +13,10 @@ import { Repository } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 
 import { BookingStatus } from '../../common/enums/booking.enum.js';
-import { PaymentMethod, PaymentStatus } from '../../common/enums/payment.enum.js';
+import {
+  PaymentMethod,
+  PaymentStatus,
+} from '../../common/enums/payment.enum.js';
 import { RoleEnum } from '../../common/enums/roles.enum.js';
 import type { AuthenticatedUser } from '../../common/types/request-with-user.type.js';
 import {
@@ -28,8 +31,10 @@ import { PartnerEntity } from '../partners/entities/partner.entity.js';
 import { InitiatePaymentDto } from './dto/initiate-payment.dto.js';
 import { PaymentInitiationResponseDto } from './dto/payment-initiation-response.dto.js';
 import { PaymentResponseDto } from './dto/payment-response.dto.js';
+import { RefundsService } from '../refunds/refunds.service.js';
 import { PaymentEntity } from './entities/payment.entity.js';
 import { PaymentProviderRegistry } from './providers/payment-provider.registry.js';
+import { isRefundPaymentProvider } from './providers/payment-provider.types.js';
 
 type Requester = Pick<AuthenticatedUser, 'sub' | 'roles'>;
 
@@ -70,6 +75,11 @@ export class PaymentsService {
     @Optional()
     @InjectRepository(PartnerEntity)
     private readonly partnerRepo?: Repository<PartnerEntity>,
+
+    // Optional so the original unit tests keep their four-dependency and
+    // six-dependency constructors. Nest always injects it at runtime.
+    @Optional()
+    private readonly refundsService?: RefundsService,
   ) {}
 
   private readonly logger = new Logger(PaymentsService.name);
@@ -165,10 +175,7 @@ export class PaymentsService {
     return payments.map((payment) => PaymentResponseDto.fromEntity(payment));
   }
 
-  async findOne(
-    id: string,
-    requester: Requester,
-  ): Promise<PaymentResponseDto> {
+  async findOne(id: string, requester: Requester): Promise<PaymentResponseDto> {
     const payment = await this.paymentRepo.findOne({ where: { id } });
 
     if (!payment) {
@@ -225,7 +232,10 @@ export class PaymentsService {
         );
       }
 
-      if (!isMoney(input.amount) || !moneyEquals(input.amount, booking.total_amount)) {
+      if (
+        !isMoney(input.amount) ||
+        !moneyEquals(input.amount, booking.total_amount)
+      ) {
         throw new BadRequestException(
           this.i18n.t('errors.payment.amountMismatch'),
         );
@@ -278,9 +288,7 @@ export class PaymentsService {
       return PaymentResponseDto.fromEntity(await paymentRepo.save(payment));
     };
 
-    return manager
-      ? run(manager)
-      : this.paymentRepo.manager.transaction(run);
+    return manager ? run(manager) : this.paymentRepo.manager.transaction(run);
   }
 
   // Internal only. Only a trusted provider callback or an internal workflow
@@ -496,9 +504,7 @@ export class PaymentsService {
         });
 
         if (!booking || booking.customer_id !== requester.sub) {
-          throw new NotFoundException(
-            this.i18n.t('errors.booking.notFound'),
-          );
+          throw new NotFoundException(this.i18n.t('errors.booking.notFound'));
         }
 
         if (booking.status !== BookingStatus.PENDING) {
@@ -509,10 +515,7 @@ export class PaymentsService {
           );
         }
 
-        if (
-          booking.expires_at &&
-          booking.expires_at.getTime() <= Date.now()
-        ) {
+        if (booking.expires_at && booking.expires_at.getTime() <= Date.now()) {
           throw new BadRequestException(
             this.i18n.t('errors.payment.bookingExpired'),
           );
@@ -603,9 +606,7 @@ export class PaymentsService {
       });
 
       if (!payment) {
-        throw new NotFoundException(
-          this.i18n.t('errors.payment.notFound'),
-        );
+        throw new NotFoundException(this.i18n.t('errors.payment.notFound'));
       }
 
       if (payment.status !== PaymentStatus.PENDING) {
@@ -679,6 +680,22 @@ export class PaymentsService {
     }
 
     const provider = this.providers.getOnlineProvider(method);
+
+    // Stripe delivers refund events to the same signed webhook endpoint. They
+    // are verified and applied before payment-event handling so a refund
+    // update can never be mistaken for a checkout session event.
+    if (isRefundPaymentProvider(provider) && provider.verifyRefundWebhook) {
+      const refundEvent = provider.verifyRefundWebhook(rawBody, headers);
+
+      if (refundEvent) {
+        if (this.refundsService) {
+          await this.refundsService.applyProviderRefundEvent(refundEvent);
+        }
+
+        return { received: true };
+      }
+    }
+
     const result = provider.verifyWebhook(rawBody, headers);
 
     if (result.status === 'IGNORED') {
@@ -690,9 +707,7 @@ export class PaymentsService {
     });
 
     if (!payment) {
-      throw new NotFoundException(
-        this.i18n.t('errors.payment.notFound'),
-      );
+      throw new NotFoundException(this.i18n.t('errors.payment.notFound'));
     }
 
     if (payment.payment_method.toUpperCase() !== method) {
@@ -744,8 +759,8 @@ export class PaymentsService {
       });
     } catch (error) {
       // The booking may have expired or been cancelled while the customer
-      // was paying. Never confirm it late; record the captured payment for
-      // reconciliation instead. Refunds are out of scope.
+      // was paying. Never confirm it late; record the captured payment and
+      // refund it in full because there is no stay behind the money.
       const booking = await this.bookingRepo.findOne({
         where: { id: payment.booking_id },
         select: { status: true },
@@ -758,6 +773,26 @@ export class PaymentsService {
           booking.status === BookingStatus.COMPLETED)
       ) {
         await this.markLateSuccess(payment.id, result);
+
+        if (this.refundsService) {
+          try {
+            const refund = await this.refundsService.createLatePaymentRefund(
+              payment.id,
+              'Payment captured after the booking was cancelled, expired or completed',
+            );
+
+            if (refund) {
+              await this.refundsService.processRefunds([refund.id]);
+            }
+          } catch (error) {
+            // The webhook is still acknowledged so the provider does not retry
+            // forever; the payment and refund failure stay auditable.
+            this.logger.error(
+              `Could not create a late-payment refund for ${payment.id}`,
+              error instanceof Error ? error.stack : undefined,
+            );
+          }
+        }
 
         return { received: true, payment_id: payment.id };
       }
@@ -791,7 +826,7 @@ export class PaymentsService {
       payment.status = PaymentStatus.SUCCESS;
       payment.paid_at = result.paidAt ?? new Date();
       payment.failure_reason =
-        'Paid after the booking was cancelled, expired or completed; refund handling is out of scope';
+        'Paid after the booking was cancelled, expired or completed; a full refund is created';
 
       if (result.transactionReference) {
         payment.transaction_reference = result.transactionReference;
@@ -824,30 +859,20 @@ export class PaymentsService {
     }
 
     return this.paymentRepo.manager.transaction(async (manager) => {
-      const booking = await manager
-        .getRepository(BookingEntity)
-        .findOne({
-          where: { id: bookingId },
-          lock: { mode: 'pessimistic_write' },
-        });
+      const booking = await manager.getRepository(BookingEntity).findOne({
+        where: { id: bookingId },
+        lock: { mode: 'pessimistic_write' },
+      });
 
       if (!booking) {
-        throw new NotFoundException(
-          this.i18n.t('errors.booking.notFound'),
-        );
+        throw new NotFoundException(this.i18n.t('errors.booking.notFound'));
       }
 
       if (
         !isAdmin &&
-        !(await this.partnerOwnsBooking(
-          booking.id,
-          requester.sub,
-          manager,
-        ))
+        !(await this.partnerOwnsBooking(booking.id, requester.sub, manager))
       ) {
-        throw new NotFoundException(
-          this.i18n.t('errors.booking.notFound'),
-        );
+        throw new NotFoundException(this.i18n.t('errors.booking.notFound'));
       }
 
       const repo = manager.getRepository(PaymentEntity);
@@ -857,9 +882,7 @@ export class PaymentsService {
       });
 
       if (!payment) {
-        throw new NotFoundException(
-          this.i18n.t('errors.payment.notFound'),
-        );
+        throw new NotFoundException(this.i18n.t('errors.payment.notFound'));
       }
 
       if (payment.payment_method.toUpperCase() !== PaymentMethod.CASH) {

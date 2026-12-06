@@ -176,6 +176,36 @@
     "invalidSignature": "Chữ ký của nhà cung cấp không hợp lệ",
     "invalidCallback": "Dữ liệu callback của nhà cung cấp không hợp lệ"
   },
+  "cancellationPolicy": {
+    "notFound": "Không tìm thấy chính sách hủy",
+    "noActivePolicy": "Hiện không có chính sách hủy nào đang hoạt động",
+    "activeConflict": "Một chính sách hủy khác vừa được kích hoạt đồng thời",
+    "cannotDeleteActive": "Không thể xóa chính sách hủy đang hoạt động; hãy tắt nó trước",
+    "ruleNotFound": "Không tìm thấy quy tắc chính sách hủy",
+    "rulesRequired": "Chính sách hủy phải có ít nhất một quy tắc",
+    "invalidHours": "hours_before_checkin phải là số nguyên không âm",
+    "invalidPercentage": "refund_percentage phải nằm trong khoảng 0 đến 100 với tối đa hai chữ số thập phân",
+    "duplicateHours": "Mỗi giá trị hours_before_checkin chỉ được xuất hiện một lần",
+    "missingZeroHourRule": "Cần có quy tắc dự phòng 0 giờ",
+    "invalidDisplayOrder": "display_order phải là số nguyên không âm"
+  },
+  "refund": {
+    "notFound": "Không tìm thấy khoản hoàn tiền",
+    "adminRequiresAdmin": "Chỉ quản trị viên mới có thể thực hiện thao tác hoàn tiền này",
+    "missingCancellationSnapshot": "Đơn đặt phòng đã thanh toán này không có bản chụp chính sách hủy nên không thể tính khoản hoàn tiền",
+    "invalidCancellationSnapshot": "Bản chụp chính sách hủy của đơn đặt phòng không có quy tắc hoàn tiền phù hợp",
+    "amountMismatch": "Số tiền hoàn không khớp với khoản hoàn tiền đã ghi nhận",
+    "currencyMismatch": "Loại tiền hoàn không khớp với khoản hoàn tiền đã ghi nhận",
+    "manualRefundOnly": "Chỉ các khoản hoàn tiền CASH mới được xác nhận thủ công",
+    "cannotConfirm": "Không thể xác nhận thủ công khoản hoàn tiền ở trạng thái {status}",
+    "retryNotAllowed": "Không thể thử lại khoản hoàn tiền ở trạng thái {status}",
+    "providerQueryUnsupported": "Nhà cung cấp này không thể truy vấn khoản hoàn tiền; hãy chờ webhook của họ",
+    "providerError": "Nhà cung cấp hoàn tiền không thể xử lý yêu cầu",
+    "providerNotRefundable": "Nhà cung cấp {provider} không hỗ trợ hoàn tiền",
+    "missingTransactionReference": "Nhà cung cấp {provider} cần mã giao dịch gốc để hoàn tiền cho thanh toán này",
+    "providerRejected": "Nhà cung cấp {provider} đã từ chối yêu cầu hoàn tiền",
+    "invalidPagination": "page và limit phải là giá trị phân trang hợp lệ"
+  },
   "review": {
     "notFound": "Không tìm thấy đánh giá",
     "bookingNotFound": "Không tìm thấy đơn đặt phòng hoặc đơn không thuộc về khách hàng",

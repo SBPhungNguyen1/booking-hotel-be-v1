@@ -4,7 +4,11 @@ import { I18nService } from '@nestjs/i18n';
 import { PaymentMethod } from '../../../common/enums/payment.enum.js';
 import { CashProvider } from './cash.provider.js';
 import { MomoProvider } from './momo.provider.js';
-import type { PaymentProvider } from './payment-provider.types.js';
+import { isRefundPaymentProvider } from './payment-provider.types.js';
+import type {
+  PaymentProvider,
+  RefundPaymentProvider,
+} from './payment-provider.types.js';
 import { StripeProvider } from './stripe.provider.js';
 
 @Injectable()
@@ -54,5 +58,23 @@ export class PaymentProviderRegistry {
     }
 
     return this.get(method);
+  }
+
+  /**
+   * Returns an online provider that can reverse a captured payment. CASH has
+   * no external refund API and is intentionally rejected here.
+   */
+  getRefundProvider(method: PaymentMethod): RefundPaymentProvider {
+    const provider = this.getOnlineProvider(method);
+
+    if (!isRefundPaymentProvider(provider)) {
+      throw new BadRequestException(
+        this.i18n.t('errors.refund.providerNotRefundable', {
+          args: { provider: method },
+        }),
+      );
+    }
+
+    return provider;
   }
 }

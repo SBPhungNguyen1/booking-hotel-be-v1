@@ -15,12 +15,15 @@ import { BookingStatus } from '../../../common/enums/booking.enum.js';
 import { BookingItemEntity } from '../../booking-items/entities/booking-item.entity.js';
 import { PaymentEntity } from '../../payments/entities/payment.entity.js';
 import { ReviewEntity } from '../../reviews/entities/review.entity.js';
+import { CancellationPolicyEntity } from '../../cancellation-policies/entities/cancellation-policy.entity.js';
+import type { CancellationPolicySnapshot } from '../../cancellation-policies/cancellation-policy.types.js';
 
 @Entity('bookings')
 @Index(['booking_code'], { unique: true })
 @Index(['customer_id'])
 @Index(['customer_id', 'created_at'])
 @Index(['status', 'expires_at'])
+@Index(['cancellation_policy_id'])
 export class BookingEntity extends BaseEntity {
   @Column({ type: 'varchar', length: 50 })
   booking_code!: string;
@@ -100,4 +103,30 @@ export class BookingEntity extends BaseEntity {
   // review
   @OneToOne(() => ReviewEntity, (review) => review.booking)
   review!: Relation<ReviewEntity> | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  cancellation_policy_id: string | null;
+
+  // cancellation policies
+  @ManyToOne(() => CancellationPolicyEntity, (policy) => policy.bookings, {
+    nullable: true,
+    onDelete: 'SET NULL',
+  })
+  @JoinColumn({ name: 'cancellation_policy_id' })
+  cancellation_policy: Relation<CancellationPolicyEntity> | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  cancellation_policy_snapshot: CancellationPolicySnapshot | null;
+
+  // Cancellation audit and the amounts calculated from the booking's own
+  // policy snapshot. A fee is the part of the remaining captured amount that
+  // is not refunded; both amounts are always persisted together.
+  @Column({ type: 'text', nullable: true })
+  cancellation_reason!: string | null;
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
+  cancellation_fee!: string;
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
+  refundable_amount!: string;
 }

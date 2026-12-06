@@ -176,6 +176,36 @@
     "invalidSignature": "The provider signature is invalid",
     "invalidCallback": "The provider callback payload is invalid"
   },
+  "cancellationPolicy": {
+    "notFound": "Cancellation policy not found",
+    "noActivePolicy": "No cancellation policy is currently active",
+    "activeConflict": "Another cancellation policy was activated concurrently",
+    "cannotDeleteActive": "The active cancellation policy cannot be deleted; deactivate it first",
+    "ruleNotFound": "Cancellation policy rule not found",
+    "rulesRequired": "A cancellation policy must have at least one rule",
+    "invalidHours": "hours_before_checkin must be a non-negative integer",
+    "invalidPercentage": "refund_percentage must be between 0 and 100 with at most two decimals",
+    "duplicateHours": "Each hours_before_checkin value can appear only once",
+    "missingZeroHourRule": "A 0-hour catch-all rule is required",
+    "invalidDisplayOrder": "display_order must be a non-negative integer"
+  },
+  "refund": {
+    "notFound": "Refund not found",
+    "adminRequiresAdmin": "Only administrators can access this refund operation",
+    "missingCancellationSnapshot": "This paid booking has no cancellation policy snapshot, so its refund cannot be calculated",
+    "invalidCancellationSnapshot": "The booking cancellation policy snapshot has no applicable refund rule",
+    "amountMismatch": "The refund amount does not match the recorded refund",
+    "currencyMismatch": "The refund currency does not match the recorded refund",
+    "manualRefundOnly": "Only CASH refunds are confirmed manually",
+    "cannotConfirm": "A refund with status {status} cannot be confirmed manually",
+    "retryNotAllowed": "A refund with status {status} cannot be retried",
+    "providerQueryUnsupported": "This provider cannot query a refund; wait for its webhook instead",
+    "providerError": "The refund provider could not process the request",
+    "providerNotRefundable": "The {provider} provider does not support refunds",
+    "missingTransactionReference": "The {provider} provider needs the original transaction reference to refund this payment",
+    "providerRejected": "The {provider} provider rejected the refund request",
+    "invalidPagination": "page and limit must be valid pagination values"
+  },
   "review": {
     "notFound": "Review not found",
     "bookingNotFound": "Booking not found or not owned by the customer",

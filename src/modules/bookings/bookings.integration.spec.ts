@@ -14,19 +14,33 @@ import { DataSource } from 'typeorm';
 
 import { BookingStatus } from '../../common/enums/booking.enum.js';
 import { HotelStatus } from '../../common/enums/hotel-status.enum.js';
-import { PaymentMethod, PaymentStatus } from '../../common/enums/payment.enum.js';
+import {
+  PaymentMethod,
+  PaymentStatus,
+} from '../../common/enums/payment.enum.js';
+import { RefundStatus } from '../../common/enums/refund.enum.js';
 import { RoleEnum } from '../../common/enums/roles.enum.js';
-import { addMoney, multiplyMoney } from '../../common/utils/money.util.js';
+import {
+  addMoney,
+  formatMoney,
+  multiplyMoney,
+  parseMoneyToMinor,
+} from '../../common/utils/money.util.js';
 import { todayInTimeZone } from '../../common/utils/calendar-date.util.js';
 import { BookingItemNightsService } from '../booking-item-nights/booking-item-nights.service.js';
 import { BookingItemNightEntity } from '../booking-item-nights/entities/booking-item-night.entity.js';
 import { BookingItemsService } from '../booking-items/booking-items.service.js';
 import { BookingItemEntity } from '../booking-items/entities/booking-item.entity.js';
+import { CancellationPoliciesService } from '../cancellation-policies/cancellation-policies.service.js';
+import { CancellationPolicyEntity } from '../cancellation-policies/entities/cancellation-policy.entity.js';
+import { CancellationPolicyRuleEntity } from '../cancellation-policy-rules/entities/cancellation-policy-rule.entity.js';
 import { HotelEntity } from '../hotels/entities/hotel.entity.js';
 import { HotelsService } from '../hotels/hotels.service.js';
 import { PartnerEntity } from '../partners/entities/partner.entity.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { PaymentEntity } from '../payments/entities/payment.entity.js';
+import { RefundEntity } from '../refunds/entities/refund.entity.js';
+import { RefundsService } from '../refunds/refunds.service.js';
 import { ReviewEntity } from '../reviews/entities/review.entity.js';
 import { ReviewsService } from '../reviews/reviews.service.js';
 import { CashProvider } from '../payments/providers/cash.provider.js';
@@ -61,11 +75,14 @@ const ENTITIES = [
   BookingItemEntity,
   BookingStatusHistoryEntity,
   BookingEntity,
+  CancellationPolicyEntity,
+  CancellationPolicyRuleEntity,
   CategoryEntity,
   HotelImageEntity,
   HotelEntity,
   PartnerEntity,
   PaymentEntity,
+  RefundEntity,
   ReviewEntity,
   RoleEntity,
   RoomImageEntity,
@@ -106,7 +123,10 @@ async function prepareDataSource(): Promise<DataSource | null> {
       await admin.query(`CREATE DATABASE "${TEST_DATABASE}"`);
     }
   } catch (error) {
-    console.error('[booking integration] PostgreSQL admin connection failed', error);
+    console.error(
+      '[booking integration] PostgreSQL admin connection failed',
+      error,
+    );
     return null;
   } finally {
     await admin.destroy().catch(() => undefined);
@@ -182,6 +202,9 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
   const paymentRepo = db.getRepository(PaymentEntity);
   const userRepo = db.getRepository(UserEntity);
   const reviewRepo = db.getRepository(ReviewEntity);
+  const policyRepo = db.getRepository(CancellationPolicyEntity);
+  const policyRuleRepo = db.getRepository(CancellationPolicyRuleEntity);
+  const refundRepo = db.getRepository(RefundEntity);
 
   const inventoryService = new RoomInventoriesService(
     inventoryRepo,
@@ -202,6 +225,36 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
     nightsService,
     i18n as unknown as I18nService,
   );
+  const providerRegistry = new PaymentProviderRegistry(
+    new CashProvider(i18n as unknown as I18nService),
+    new StripeProvider(
+      {
+        get: (key: string) => (key === 'STRIPE_ENABLED' ? 'false' : undefined),
+      } as unknown as ConfigService,
+      i18n as unknown as I18nService,
+    ),
+    new MomoProvider(
+      {
+        get: (key: string) => (key === 'MOMO_ENABLED' ? 'false' : undefined),
+      } as unknown as ConfigService,
+      i18n as unknown as I18nService,
+    ),
+    i18n as unknown as I18nService,
+  );
+  const cancellationPoliciesService = new CancellationPoliciesService(
+    policyRepo,
+    policyRuleRepo,
+    i18n as unknown as I18nService,
+  );
+  const refundsService = new RefundsService(
+    refundRepo,
+    paymentRepo,
+    bookingRepo,
+    itemRepo,
+    partnerRepo,
+    providerRegistry,
+    i18n as unknown as I18nService,
+  );
   const bookingsService = new BookingsService(
     bookingRepo,
     historyRepo,
@@ -212,24 +265,9 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
     config as unknown as ConfigService,
     i18n as unknown as I18nService,
     partnerRepo,
-  );
-  const providerRegistry = new PaymentProviderRegistry(
-    new CashProvider(i18n as unknown as I18nService),
-    new StripeProvider(
-      {
-        get: (key: string) =>
-          key === 'STRIPE_ENABLED' ? 'false' : undefined,
-      } as unknown as ConfigService,
-      i18n as unknown as I18nService,
-    ),
-    new MomoProvider(
-      {
-        get: (key: string) =>
-          key === 'MOMO_ENABLED' ? 'false' : undefined,
-      } as unknown as ConfigService,
-      i18n as unknown as I18nService,
-    ),
-    i18n as unknown as I18nService,
+    itemRepo,
+    cancellationPoliciesService,
+    refundsService,
   );
   const paymentsService = new PaymentsService(
     paymentRepo,
@@ -238,6 +276,7 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
     i18n as unknown as I18nService,
     providerRegistry,
     partnerRepo,
+    refundsService,
   );
   const reviewsService = new ReviewsService(
     reviewRepo,
@@ -330,6 +369,31 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
     );
   }
 
+  // Every booking snapshots one active global policy. The 100% catch-all rule
+  // keeps cancellation refunds in these tests deterministic regardless of how
+  // many hours remain until check-in; rule selection itself is covered by the
+  // cancellation policy unit tests.
+  async function seedActivePolicy(): Promise<CancellationPolicyEntity> {
+    const policy = await policyRepo.save(
+      policyRepo.create({
+        name: 'Integration cancellation policy',
+        description: 'Full refund until check-in',
+        is_active: true,
+      }),
+    );
+
+    await policyRuleRepo.save(
+      policyRuleRepo.create({
+        policy_id: policy.id,
+        hours_before_checkin: 0,
+        refund_percentage: 100,
+        display_order: 0,
+      }),
+    );
+
+    return policy;
+  }
+
   function makeDto(
     hotelId: string,
     roomId: string,
@@ -384,6 +448,9 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
   beforeEach(async () => {
     await db.query(
       `TRUNCATE TABLE
+        "refunds",
+        "cancellation_policy_rules",
+        "cancellation_policies",
         "reviews",
         "booking_status_history",
         "payments",
@@ -401,6 +468,7 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
     customer.sub = (await seedUser('customer@example.com')).id;
     otherCustomer.sub = (await seedUser('other@example.com')).id;
     admin.sub = (await seedUser('admin@example.com')).id;
+    await seedActivePolicy();
   });
 
   afterAll(async () => {
@@ -508,7 +576,8 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
       expect(await bookingRepo.count()).toBe(0);
     });
 
-    it('never lets concurrent requests overbook the last room', async () => {      const { hotel, room } = await seedHotelAndRoom();
+    it('never lets concurrent requests overbook the last room', async () => {
+      const { hotel, room } = await seedHotelAndRoom();
       await seedInventory(room.id, checkIn, { total_rooms: 1 });
       await seedInventory(room.id, addDays(checkIn, 1), { total_rooms: 1 });
 
@@ -681,6 +750,264 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
     });
   });
 
+  describe('cancellation policy and refunds', () => {
+    it('snapshots the active policy and never changes an existing booking', async () => {
+      const { hotel, room } = await seedHotelAndRoom();
+      await seedInventory(room.id, checkIn);
+      await seedInventory(room.id, addDays(checkIn, 1));
+
+      const original = await policyRepo.findOneOrFail({
+        where: { is_active: true },
+        relations: { rules: true },
+      });
+      const booking = await bookingsService.create(
+        makeDto(hotel.id, room.id) as never,
+        customer,
+      );
+
+      expect(booking.cancellation_policy_id).toBe(original.id);
+      expect(booking.cancellation_policy_snapshot).toMatchObject({
+        policyId: original.id,
+        rules: [
+          {
+            hoursBeforeCheckin: 0,
+            refundPercentage: '100.00',
+          },
+        ],
+      });
+
+      const replacement = await cancellationPoliciesService.create({
+        name: 'Replacement policy',
+        description: null,
+        is_active: true,
+        rules: [
+          {
+            hours_before_checkin: 0,
+            refund_percentage: 0,
+            display_order: 0,
+          },
+        ],
+      });
+
+      const stored = await bookingRepo.findOneByOrFail({ id: booking.id });
+      expect(stored.cancellation_policy_id).toBe(original.id);
+      expect(stored.cancellation_policy_snapshot).toMatchObject({
+        policyId: original.id,
+        rules: [{ refundPercentage: '100.00' }],
+      });
+
+      const second = await bookingsService.create(
+        makeDto(hotel.id, room.id) as never,
+        otherCustomer,
+      );
+      expect(second.cancellation_policy_id).toBe(replacement.id);
+      expect(second.cancellation_policy_snapshot).toMatchObject({
+        policyId: replacement.id,
+        rules: [{ refundPercentage: '0.00' }],
+      });
+    });
+
+    it('rejects a booking when no cancellation policy is active', async () => {
+      const { hotel, room } = await seedHotelAndRoom();
+      await seedInventory(room.id, checkIn);
+      await seedInventory(room.id, addDays(checkIn, 1));
+      await policyRepo.update({ is_active: true }, { is_active: false });
+
+      await expect(
+        bookingsService.create(makeDto(hotel.id, room.id) as never, customer),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(await bookingRepo.count()).toBe(0);
+      expect(await itemRepo.count()).toBe(0);
+    });
+
+    it('creates a pending CASH refund that an admin confirms exactly once', async () => {
+      const { hotel, room } = await seedHotelAndRoom();
+      await seedInventory(room.id, checkIn);
+      await seedInventory(room.id, addDays(checkIn, 1));
+
+      const booking = await bookingsService.create(
+        makeDto(hotel.id, room.id) as never,
+        customer,
+      );
+      const initiated = await paymentsService.initiatePayment(
+        booking.id,
+        { payment_method: PaymentMethod.CASH },
+        customer,
+      );
+      await paymentsService.confirmCashCollection(
+        booking.id,
+        initiated.payment_id,
+        admin,
+      );
+
+      const cancelled = await bookingsService.cancel(booking.id, customer);
+      expect(cancelled.status).toBe(BookingStatus.CANCELLED);
+      expect(cancelled.cancellation_reason).toBe(
+        'Booking cancelled by customer',
+      );
+      expect(cancelled.refundable_amount).toBe(booking.total_amount);
+      expect(cancelled.cancellation_fee).toBe('0.00');
+
+      const refunds = await refundRepo.find({
+        where: { payment_id: initiated.payment_id },
+      });
+      expect(refunds).toHaveLength(1);
+      expect(refunds[0]).toMatchObject({
+        status: RefundStatus.PENDING,
+        amount: booking.total_amount,
+        provider_refund_id: null,
+      });
+
+      // The captured payment stays SUCCESS until the manual payout is
+      // recorded; the refund lifecycle is independent from the booking.
+      expect(
+        (await paymentRepo.findOneByOrFail({ id: initiated.payment_id }))
+          .status,
+      ).toBe(PaymentStatus.SUCCESS);
+
+      const confirmed = await refundsService.confirmManualRefund(
+        refunds[0].id,
+        admin,
+        'CASH-REF-1',
+      );
+      expect(confirmed.status).toBe(RefundStatus.SUCCEEDED);
+      expect(confirmed.processed_by_id).toBe(admin.sub);
+      expect(confirmed.processed_at).toBeInstanceOf(Date);
+      expect(confirmed.provider_refund_id).toBe('CASH-REF-1');
+
+      // Payment and refund lifecycles stay independent: confirming the
+      // refund must not rewrite the payment status.
+      expect(
+        (await paymentRepo.findOneByOrFail({ id: initiated.payment_id }))
+          .status,
+      ).toBe(PaymentStatus.SUCCESS);
+
+      const repeated = await refundsService.confirmManualRefund(
+        refunds[0].id,
+        admin,
+      );
+      expect(repeated.status).toBe(RefundStatus.SUCCEEDED);
+      expect(await refundRepo.count()).toBe(1);
+    });
+
+    it('calculates the refund and the fee from the booking policy snapshot', async () => {
+      const { hotel, room } = await seedHotelAndRoom();
+      await seedInventory(room.id, checkIn);
+      await seedInventory(room.id, addDays(checkIn, 1));
+
+      await cancellationPoliciesService.create({
+        name: 'Half refund policy',
+        is_active: true,
+        rules: [
+          {
+            hours_before_checkin: 0,
+            refund_percentage: 50,
+            display_order: 0,
+          },
+        ],
+      });
+
+      const booking = await bookingsService.create(
+        makeDto(hotel.id, room.id) as never,
+        customer,
+      );
+      const initiated = await paymentsService.initiatePayment(
+        booking.id,
+        { payment_method: PaymentMethod.CASH },
+        customer,
+      );
+      await paymentsService.confirmCashCollection(
+        booking.id,
+        initiated.payment_id,
+        admin,
+      );
+
+      const cancelled = await bookingsService.cancel(booking.id, customer);
+      const expectedRefund = formatMoney(
+        parseMoneyToMinor(booking.total_amount) / 2n,
+      );
+
+      expect(cancelled.refundable_amount).toBe(expectedRefund);
+      expect(cancelled.cancellation_fee).toBe(cancelled.refundable_amount);
+
+      const refund = await refundRepo.findOneOrFail({
+        where: { payment_id: initiated.payment_id },
+      });
+      expect(refund.amount).toBe(cancelled.refundable_amount);
+    });
+
+    it('hides another customer refund and lets an admin read it', async () => {
+      const { hotel, room } = await seedHotelAndRoom();
+      await seedInventory(room.id, checkIn);
+      await seedInventory(room.id, addDays(checkIn, 1));
+
+      const booking = await bookingsService.create(
+        makeDto(hotel.id, room.id) as never,
+        customer,
+      );
+      const initiated = await paymentsService.initiatePayment(
+        booking.id,
+        { payment_method: PaymentMethod.CASH },
+        customer,
+      );
+      await paymentsService.confirmCashCollection(
+        booking.id,
+        initiated.payment_id,
+        admin,
+      );
+      await bookingsService.cancel(booking.id, customer);
+
+      const refund = await refundRepo.findOneOrFail({
+        where: { payment_id: initiated.payment_id },
+      });
+
+      await expect(
+        refundsService.findOne(refund.id, otherCustomer),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      const visible = await refundsService.findOne(refund.id, admin);
+      expect(visible.booking_id).toBe(booking.id);
+    });
+
+    it('refuses a customer after check-in while an admin may cancel operationally', async () => {
+      const { hotel, room } = await seedHotelAndRoom();
+      await seedInventory(room.id, checkIn);
+      await seedInventory(room.id, addDays(checkIn, 1));
+
+      const booking = await bookingsService.create(
+        makeDto(hotel.id, room.id) as never,
+        customer,
+      );
+      const initiated = await paymentsService.initiatePayment(
+        booking.id,
+        { payment_method: PaymentMethod.CASH },
+        customer,
+      );
+      await paymentsService.confirmCashCollection(
+        booking.id,
+        initiated.payment_id,
+        admin,
+      );
+      await bookingRepo.update(booking.id, {
+        check_in_date: addDays(today, -1),
+        check_out_date: addDays(today, 1),
+      });
+
+      await expect(
+        bookingsService.cancel(booking.id, customer),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      const cancelled = await bookingsService.adminChangeStatus(
+        booking.id,
+        { status: BookingStatus.CANCELLED, reason: 'Operational override' },
+        admin,
+      );
+      expect(cancelled.status).toBe(BookingStatus.CANCELLED);
+      expect(cancelled.refundable_amount).toBe(booking.total_amount);
+    });
+  });
+
   describe('payments', () => {
     it('confirms the booking once for duplicate success notifications', async () => {
       const { hotel, room } = await seedHotelAndRoom();
@@ -839,9 +1166,7 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
         check_out_date: checkOut,
         adults: 2,
         children: 0,
-        items: [
-          { room_type_id: room.id, quantity: 1, adults: 2, children: 0 },
-        ],
+        items: [{ room_type_id: room.id, quantity: 1, adults: 2, children: 0 }],
       } as never);
 
       expect(quote.total_amount).toBe('220.00');
@@ -1078,9 +1403,7 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
       const detail = await bookingsService.partnerFindOne(booking.id, owner);
       expect(detail.id).toBe(booking.id);
 
-      const outsiderUser = await seedUser(
-        `outsider-${Date.now()}@example.com`,
-      );
+      const outsiderUser = await seedUser(`outsider-${Date.now()}@example.com`);
       const outsider = {
         sub: outsiderUser.id,
         roles: [RoleEnum.PARTNER],
@@ -1100,7 +1423,7 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    it('refuses partner and admin cancellation of a paid booking', async () => {
+    it('lets a partner cancel a paid booking and records a refund', async () => {
       const { hotel, room, partnerUser } = await seedHotelAndRoom();
       await seedInventory(room.id, checkIn);
       await seedInventory(room.id, addDays(checkIn, 1));
@@ -1120,20 +1443,22 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
         { sub: partnerUser.id, roles: [RoleEnum.PARTNER] },
       );
 
-      await expect(
-        bookingsService.partnerCancel(booking.id, {
-          sub: partnerUser.id,
-          roles: [RoleEnum.PARTNER],
-        }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      const cancelled = await bookingsService.partnerCancel(booking.id, {
+        sub: partnerUser.id,
+        roles: [RoleEnum.PARTNER],
+      });
 
-      await expect(
-        bookingsService.adminChangeStatus(
-          booking.id,
-          { status: BookingStatus.CANCELLED, reason: 'Admin attempt' },
-          admin,
-        ),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(cancelled.status).toBe(BookingStatus.CANCELLED);
+      expect(cancelled.refundable_amount).toBe(booking.total_amount);
+
+      const refunds = await refundRepo.find({
+        where: { payment_id: initiated.payment_id },
+      });
+      expect(refunds).toHaveLength(1);
+      expect(refunds[0]).toMatchObject({
+        status: RefundStatus.PENDING,
+        amount: booking.total_amount,
+      });
     });
 
     it('completes a confirmed booking after check-out and records history', async () => {
@@ -1156,9 +1481,7 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
         check_out_date: addDays(today, -1),
       });
 
-      expect(await bookingsService.completeBookingById(booking.id)).toBe(
-        true,
-      );
+      expect(await bookingsService.completeBookingById(booking.id)).toBe(true);
 
       const stored = await bookingRepo.findOneByOrFail({ id: booking.id });
       expect(stored.status).toBe(BookingStatus.COMPLETED);
@@ -1172,9 +1495,7 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
       ).toHaveLength(1);
 
       // Repeated completion is a safe no-op.
-      expect(await bookingsService.completeBookingById(booking.id)).toBe(
-        false,
-      );
+      expect(await bookingsService.completeBookingById(booking.id)).toBe(false);
     });
   });
 
@@ -1287,9 +1608,9 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
           customerRequester(),
         ),
       ).rejects.toBeInstanceOf(BadRequestException);
-      expect(await reviewRepo.count({ where: { booking_id: booking.id } })).toBe(
-        0,
-      );
+      expect(
+        await reviewRepo.count({ where: { booking_id: booking.id } }),
+      ).toBe(0);
     });
 
     it("hides another customer's booking and review", async () => {
@@ -1355,9 +1676,9 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
           } as never)
         ).meta.total,
       ).toBe(2);
-      expect((await hotelsService.findPublicOne(hotel.slug)).average_rating).toBe(
-        4,
-      );
+      expect(
+        (await hotelsService.findPublicOne(hotel.slug)).average_rating,
+      ).toBe(4);
 
       await reviewsService.remove(first.id, customerRequester());
 
@@ -1393,8 +1714,14 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
     it('scopes partner listings and replies to owned hotels without changing ratings', async () => {
       const owned = await seedRentedHotel();
       const other = await seedRentedHotel();
-      const ownedBooking = await seedCompletedBooking(owned.hotel.id, owned.room.id);
-      const otherBooking = await seedCompletedBooking(other.hotel.id, other.room.id);
+      const ownedBooking = await seedCompletedBooking(
+        owned.hotel.id,
+        owned.room.id,
+      );
+      const otherBooking = await seedCompletedBooking(
+        other.hotel.id,
+        other.room.id,
+      );
 
       const ownedReview = await reviewsService.create(
         { booking_id: ownedBooking.id, rating: 4 },
@@ -1511,9 +1838,9 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
       await expect(reviewRepo.save(duplicate)).rejects.toMatchObject({
         driverError: { code: '23505' },
       });
-      expect(await reviewRepo.count({ where: { booking_id: booking.id } })).toBe(
-        1,
-      );
+      expect(
+        await reviewRepo.count({ where: { booking_id: booking.id } }),
+      ).toBe(1);
     });
 
     it('adds rating summaries to paginated public hotel listings and empty hotels', async () => {
@@ -1541,7 +1868,9 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
         page: 1,
         limit: 10,
       } as never);
-      const reviewedView = all.items.find((item) => item.id === reviewed.hotel.id);
+      const reviewedView = all.items.find(
+        (item) => item.id === reviewed.hotel.id,
+      );
       const emptyView = all.items.find((item) => item.id === empty.hotel.id);
 
       expect(reviewedView).toMatchObject({

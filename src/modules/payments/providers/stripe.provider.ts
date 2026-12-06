@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { I18nService } from '@nestjs/i18n';
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -15,8 +11,12 @@ import {
 import type {
   PaymentProvider,
   ProviderPaymentContext,
+  ProviderRefundContext,
+  ProviderRefundResult,
   ProviderSession,
+  RefundPaymentProvider,
   VerifiedPaymentResult,
+  VerifiedRefundResult,
 } from './payment-provider.types.js';
 
 // Currencies Stripe treats as having no minor unit. VND is the project's
@@ -41,6 +41,7 @@ const ZERO_DECIMAL_CURRENCIES = new Set([
 ]);
 
 const STRIPE_API = 'https://api.stripe.com/v1/checkout/sessions';
+const STRIPE_REFUNDS_API = 'https://api.stripe.com/v1/refunds';
 const REQUEST_TIMEOUT_MS = 15_000;
 const SIGNATURE_TOLERANCE_SECONDS = 300;
 
@@ -53,15 +54,24 @@ interface StripeSession {
   currency?: string | null;
 }
 
+interface StripeRefund {
+  id: string;
+  status?: string;
+  amount?: number | null;
+  currency?: string | null;
+  failure_reason?: string | null;
+  metadata?: Record<string, string> | null;
+}
+
 interface StripeEvent {
   id: string;
   type: string;
   created?: number;
-  data?: { object?: StripeSession };
+  data?: { object?: StripeSession & StripeRefund };
 }
 
 @Injectable()
-export class StripeProvider implements PaymentProvider {
+export class StripeProvider implements PaymentProvider, RefundPaymentProvider {
   private readonly logger = new Logger(StripeProvider.name);
 
   readonly method = PaymentMethod.STRIPE;
@@ -200,26 +210,218 @@ export class StripeProvider implements PaymentProvider {
           error instanceof Error ? error.message : 'unknown error'
         }`,
       );
-      throw new BadRequestException(this.i18n.t('errors.payment.providerError'));
+      throw new BadRequestException(
+        this.i18n.t('errors.payment.providerError'),
+      );
     }
 
     if (!response.ok) {
       this.logger.error(
         `Stripe Checkout request returned HTTP ${response.status}`,
       );
-      throw new BadRequestException(this.i18n.t('errors.payment.providerError'));
+      throw new BadRequestException(
+        this.i18n.t('errors.payment.providerError'),
+      );
     }
 
     const session = (await response.json()) as StripeSession;
 
     if (!session.id || !session.url) {
-      throw new BadRequestException(this.i18n.t('errors.payment.providerError'));
+      throw new BadRequestException(
+        this.i18n.t('errors.payment.providerError'),
+      );
     }
 
     return {
       provider: PaymentMethod.STRIPE,
       providerReference: session.id,
       paymentUrl: session.url,
+    };
+  }
+
+  private mapRefundStatus(
+    refund: StripeRefund,
+    eventType?: string,
+  ): ProviderRefundResult {
+    const status = (refund.status ?? '').toLowerCase();
+
+    if (
+      eventType === 'refund.failed' ||
+      status === 'failed' ||
+      status === 'canceled'
+    ) {
+      return {
+        status: 'FAILED',
+        providerRefundId: refund.id,
+        failureReason:
+          refund.failure_reason ??
+          (eventType
+            ? `${eventType} (${status || 'failed'})`
+            : `Stripe refund status ${status || 'failed'}`),
+      };
+    }
+
+    if (status === 'succeeded') {
+      return {
+        status: 'SUCCEEDED',
+        providerRefundId: refund.id,
+        failureReason: null,
+      };
+    }
+
+    // pending / requires_action, and any status this build does not know yet,
+    // stay PROCESSING and are reconciled through the refund query API or a
+    // later webhook. Persisting an assumed success would be unsafe.
+    return {
+      status: 'PROCESSING',
+      providerRefundId: refund.id,
+      failureReason: null,
+    };
+  }
+
+  async refund(context: ProviderRefundContext): Promise<ProviderRefundResult> {
+    if (!this.isConfigured()) {
+      throw new BadRequestException(
+        this.i18n.t('errors.payment.providerNotConfigured', {
+          args: { provider: 'STRIPE' },
+        }),
+      );
+    }
+
+    if (!context.transactionReference) {
+      throw new BadRequestException(
+        this.i18n.t('errors.refund.missingTransactionReference', {
+          args: { provider: 'STRIPE' },
+        }),
+      );
+    }
+
+    const amountMinor = this.toStripeMinor(context.amount, context.currency);
+    const form = new URLSearchParams();
+    form.set('payment_intent', context.transactionReference);
+    form.set('amount', String(amountMinor));
+    form.set('metadata[refund_id]', context.refundId);
+    form.set('metadata[payment_id]', context.paymentId);
+
+    if (context.reason) {
+      form.set('metadata[reason]', context.reason.slice(0, 500));
+    }
+
+    let response: Response;
+
+    try {
+      response = await fetch(STRIPE_REFUNDS_API, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.secretKey()}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+          // The key is stable for the refund lifetime, so a retry can never
+          // create a second refund at Stripe.
+          'Idempotency-Key': context.idempotencyKey,
+        },
+        body: form.toString(),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (error) {
+      this.logger.error(
+        `Stripe refund request failed: ${
+          error instanceof Error ? error.message : 'unknown error'
+        }`,
+      );
+      // Network failure/timeout is ambiguous: Stripe may have created the
+      // refund. The caller keeps the refund PROCESSING and reconciles it.
+      throw error;
+    }
+
+    if (!response.ok) {
+      const body = await response.text().catch(() => '');
+      this.logger.error(
+        `Stripe refund request returned HTTP ${response.status}: ${body.slice(0, 500)}`,
+      );
+
+      if (response.status >= 500) {
+        throw new Error(
+          `Stripe refund request failed with HTTP ${response.status}`,
+        );
+      }
+
+      throw new BadRequestException(
+        this.i18n.t('errors.refund.providerRejected', {
+          args: { provider: 'STRIPE' },
+        }),
+      );
+    }
+
+    return this.mapRefundStatus((await response.json()) as StripeRefund);
+  }
+
+  async queryRefund(
+    context: ProviderRefundContext,
+  ): Promise<ProviderRefundResult> {
+    if (!context.providerRefundId) {
+      return {
+        status: 'PROCESSING',
+        providerRefundId: null,
+        failureReason: null,
+      };
+    }
+
+    const response = await fetch(
+      `${STRIPE_REFUNDS_API}/${encodeURIComponent(context.providerRefundId)}`,
+      {
+        headers: { Authorization: `Bearer ${this.secretKey()}` },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      },
+    );
+
+    if (!response.ok) {
+      this.logger.error(`Stripe refund query returned HTTP ${response.status}`);
+      throw new Error(
+        `Stripe refund query failed with HTTP ${response.status}`,
+      );
+    }
+
+    return this.mapRefundStatus((await response.json()) as StripeRefund);
+  }
+
+  verifyRefundWebhook(
+    rawBody: Buffer | string,
+    headers: Record<string, string | string[] | undefined>,
+  ): VerifiedRefundResult | null {
+    this.verifySignature(rawBody, this.signatureHeader(headers));
+
+    let event: StripeEvent;
+
+    try {
+      event = JSON.parse(rawBody.toString()) as StripeEvent;
+    } catch {
+      throw new BadRequestException(
+        this.i18n.t('errors.payment.invalidCallback'),
+      );
+    }
+
+    if (!event.type?.startsWith('refund.')) {
+      return null;
+    }
+
+    const refund = event.data?.object;
+
+    if (!refund?.id || refund.amount === null || refund.amount === undefined) {
+      throw new BadRequestException(
+        this.i18n.t('errors.payment.invalidCallback'),
+      );
+    }
+
+    const currency = (refund.currency ?? '').toUpperCase();
+    const mapped = this.mapRefundStatus(refund, event.type);
+
+    return {
+      providerRefundId: refund.id,
+      refundId: refund.metadata?.refund_id ?? null,
+      status: mapped.status,
+      amount: this.fromStripeMinor(refund.amount, currency),
+      currency,
+      failureReason: mapped.failureReason,
     };
   }
 
@@ -240,12 +442,10 @@ export class StripeProvider implements PaymentProvider {
 
   // Stripe signs `<timestamp>.<raw body>` with the endpoint secret. Every
   // v1 signature is checked so a rotated secret still verifies.
-  private verifySignature(
-    rawBody: Buffer | string,
-    header: string,
-  ): void {
-    const parts = header.split(',').reduce<Record<string, string[]>>(
-      (carry, part) => {
+  private verifySignature(rawBody: Buffer | string, header: string): void {
+    const parts = header
+      .split(',')
+      .reduce<Record<string, string[]>>((carry, part) => {
         const [key, value] = part.split('=');
 
         if (key && value) {
@@ -253,9 +453,7 @@ export class StripeProvider implements PaymentProvider {
         }
 
         return carry;
-      },
-      {},
-    );
+      }, {});
 
     const timestamp = parts.t?.[0];
     const signatures = parts.v1 ?? [];
@@ -333,8 +531,7 @@ export class StripeProvider implements PaymentProvider {
       'checkout.session.async_payment_failed',
     ];
     const isSuccessEvent =
-      successEvents.includes(event.type) &&
-      session.payment_status === 'paid';
+      successEvents.includes(event.type) && session.payment_status === 'paid';
     const isFailureEvent = failureEvents.includes(event.type);
 
     if (!isSuccessEvent && !isFailureEvent) {

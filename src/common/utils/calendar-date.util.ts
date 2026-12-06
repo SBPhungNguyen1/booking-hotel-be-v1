@@ -155,3 +155,112 @@ export function enumerateCalendarDates(
 
   return dates;
 }
+
+const TIME_PATTERN = /^(\d{2}):(\d{2})(?::(\d{2}))?$/;
+
+export interface TimeOfDayParts {
+  hour: number;
+  minute: number;
+  second: number;
+}
+
+/**
+ * Parses a PostgreSQL `time` value (HH:mm or HH:mm:ss). Returns null for an
+ * invalid value so callers can fall back to a hotel default.
+ */
+export function parseTimeOfDay(value: string): TimeOfDayParts | null {
+  const match = TIME_PATTERN.exec(value.trim());
+
+  if (!match) {
+    return null;
+  }
+
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const second = Number(match[3] ?? 0);
+
+  if (hour > 23 || minute > 59 || second > 59) {
+    return null;
+  }
+
+  return { hour, minute, second };
+}
+
+// Milliseconds by which the given timezone differs from UTC at `date`.
+// Intl is used instead of the process timezone so the calculation works even
+// when the request runs with a different TZ.
+function timeZoneOffsetMs(timeZone: string, date: Date): number {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+
+  const values = new Map(
+    formatter
+      .formatToParts(date)
+      .filter((part) => part.type !== 'literal')
+      .map((part) => [part.type, Number(part.value)]),
+  );
+
+  const asUtc = Date.UTC(
+    values.get('year')!,
+    values.get('month')! - 1,
+    values.get('day')!,
+    values.get('hour')!,
+    values.get('minute')!,
+    values.get('second')!,
+  );
+
+  // Intl truncates sub-second precision, so compare against a whole second.
+  return asUtc - Math.floor(date.getTime() / 1000) * 1000;
+}
+
+/**
+ * Converts a business calendar date and local time in `timeZone` to the exact
+ * UTC instant. The result is refined twice so daylight-saving transitions are
+ * handled by the timezone database rather than by a fixed offset.
+ */
+export function zonedDateTimeToInstant(
+  date: string,
+  time: string,
+  timeZone: string,
+): Date {
+  const dateParts = parseCalendarDate(date);
+  const timeParts = parseTimeOfDay(time);
+
+  if (!dateParts || !timeParts) {
+    throw new RangeError(`Invalid date/time: ${date} ${time}`);
+  }
+
+  const localAsUtc = Date.UTC(
+    dateParts.year,
+    dateParts.month - 1,
+    dateParts.day,
+    timeParts.hour,
+    timeParts.minute,
+    timeParts.second,
+  );
+
+  let instant = localAsUtc - timeZoneOffsetMs(timeZone, new Date(localAsUtc));
+  instant = localAsUtc - timeZoneOffsetMs(timeZone, new Date(instant));
+
+  return new Date(instant);
+}
+
+/**
+ * Hours between now and the hotel check-in instant. A positive value means
+ * check-in is still in the future; zero or a negative value means the guest
+ * can no longer cancel using time-based policy rules.
+ */
+export function hoursUntilInstant(
+  target: Date,
+  now: Date = new Date(),
+): number {
+  return (target.getTime() - now.getTime()) / 3_600_000;
+}

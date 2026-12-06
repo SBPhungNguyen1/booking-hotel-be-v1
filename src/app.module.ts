@@ -32,6 +32,9 @@ import { PaymentsModule } from './modules/payments/payments.module.js';
 import { ReviewsModule } from './modules/reviews/reviews.module.js';
 import { ProfilesModule } from './modules/profiles/profiles.module.js';
 import { MediaModule } from './modules/media/media.module.js';
+import { CancellationPoliciesModule } from './modules/cancellation-policies/cancellation-policies.module.js';
+import { CancellationPolicyRulesModule } from './modules/cancellation-policy-rules/cancellation-policy-rules.module.js';
+import { RefundsModule } from './modules/refunds/refunds.module.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
@@ -97,6 +100,9 @@ const __dirname = dirname(__filename);
     ReviewsModule,
     ProfilesModule,
     MediaModule,
+    CancellationPoliciesModule,
+    CancellationPolicyRulesModule,
+    RefundsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

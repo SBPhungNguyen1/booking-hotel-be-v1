@@ -1,16 +1,6 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
-/**
- * Additive migration for the payment-provider and booking-lifecycle work.
- *
- * The project previously created its schema through TypeORM synchronize in
- * development and has no baseline migration. Every statement is therefore
- * idempotent (IF NOT EXISTS / catalog guards) so it can be applied to an
- * existing database as well as a fresh one.
- */
-export class AddPaymentProvidersAndLifecycle1733400000000
-  implements MigrationInterface
-{
+export class AddPaymentProvidersAndLifecycle1733400000000 implements MigrationInterface {
   name = 'AddPaymentProvidersAndLifecycle1733400000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

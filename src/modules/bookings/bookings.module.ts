@@ -1,10 +1,13 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { BookingItemEntity } from '../booking-items/entities/booking-item.entity.js';
 import { BookingItemsModule } from '../booking-items/booking-items.module.js';
+import { CancellationPoliciesModule } from '../cancellation-policies/cancellation-policies.module.js';
 import { HotelEntity } from '../hotels/entities/hotel.entity.js';
 import { PartnerEntity } from '../partners/entities/partner.entity.js';
 import { PaymentEntity } from '../payments/entities/payment.entity.js';
+import { RefundsModule } from '../refunds/refunds.module.js';
 import { RoomInventoriesModule } from '../room-inventories/room-inventories.module.js';
 import { RoomEntity } from '../rooms/entities/room.entity.js';
 import { AdminBookingsController } from './admin-bookings.controller.js';
@@ -23,9 +26,12 @@ import { BookingEntity } from './entities/booking.entity.js';
       RoomEntity,
       PaymentEntity,
       PartnerEntity,
+      BookingItemEntity,
     ]),
     RoomInventoriesModule,
     BookingItemsModule,
+    CancellationPoliciesModule,
+    RefundsModule,
   ],
   controllers: [
     BookingsController,

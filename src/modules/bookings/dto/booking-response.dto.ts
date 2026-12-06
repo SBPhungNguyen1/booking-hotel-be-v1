@@ -3,6 +3,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { BookingStatus } from '../../../common/enums/booking.enum.js';
 import { PaymentStatus } from '../../../common/enums/payment.enum.js';
 import { BookingItemResponseDto } from '../../booking-items/dto/booking-item-response.dto.js';
+import type { CancellationPolicySnapshot } from '../../cancellation-policies/cancellation-policy.types.js';
 import { PaymentResponseDto } from '../../payments/dto/payment-response.dto.js';
 import type { PaymentEntity } from '../../payments/entities/payment.entity.js';
 import { BookingStatusHistoryResponseDto } from './booking-status-history-response.dto.js';
@@ -76,6 +77,42 @@ export class BookingResponseDto {
   completed_at!: Date | null;
 
   @ApiProperty({
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Cancellation policy whose rules were snapshotted when the booking was created.',
+  })
+  cancellation_policy_id!: string | null;
+
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: true,
+    nullable: true,
+    description:
+      'Immutable copy of the policy at booking creation. It is never changed retroactively.',
+  })
+  cancellation_policy_snapshot!: CancellationPolicySnapshot | null;
+
+  @ApiProperty({
+    example: 'Booking cancelled by customer',
+    nullable: true,
+  })
+  cancellation_reason!: string | null;
+
+  @ApiProperty({
+    example: '50.00',
+    description: 'Part of the remaining captured amount that is not refunded.',
+  })
+  cancellation_fee!: string;
+
+  @ApiProperty({
+    example: '100.00',
+    description:
+      'Amount refundable from the remaining captured payments under the booking policy snapshot.',
+  })
+  refundable_amount!: string;
+
+  @ApiProperty({
     enum: PaymentStatus,
     nullable: true,
     description:
@@ -141,6 +178,12 @@ export class BookingResponseDto {
       confirmed_at: booking.confirmed_at,
       cancelled_at: booking.cancelled_at,
       completed_at: booking.completed_at ?? null,
+      cancellation_policy_id: booking.cancellation_policy_id ?? null,
+      cancellation_policy_snapshot:
+        booking.cancellation_policy_snapshot ?? null,
+      cancellation_reason: booking.cancellation_reason ?? null,
+      cancellation_fee: booking.cancellation_fee ?? '0.00',
+      refundable_amount: booking.refundable_amount ?? '0.00',
       created_at: booking.created_at,
       updated_at: booking.updated_at,
       items: (booking.items ?? [])
@@ -170,7 +213,7 @@ export class BookingResponseDto {
       );
       response.payment_status = success
         ? PaymentStatus.SUCCESS
-        : (payments[0]?.status as PaymentStatus | undefined) ?? null;
+        : ((payments[0]?.status as PaymentStatus | undefined) ?? null);
     }
 
     if (options.statusHistory) {

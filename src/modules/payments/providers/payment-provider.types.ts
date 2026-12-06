@@ -29,6 +29,63 @@ export interface VerifiedPaymentResult {
   failureReason: string | null;
 }
 
+export interface ProviderRefundContext {
+  refundId: string;
+  // Stable for the lifetime of the refund. It is the provider idempotency key
+  // and must never be regenerated for a retry.
+  idempotencyKey: string;
+  paymentId: string;
+  providerReference: string | null;
+  // The original capture reference. MoMo needs its transId and Stripe its
+  // PaymentIntent id here.
+  transactionReference: string | null;
+  // Set once the provider returned a refund identifier. Needed to reconcile an
+  // ambiguous refund through the provider query API.
+  providerRefundId: string | null;
+  amount: string;
+  currency: string;
+  reason: string | null;
+}
+
+export type ProviderRefundStatus = 'SUCCEEDED' | 'FAILED' | 'PROCESSING';
+
+export interface ProviderRefundResult {
+  status: ProviderRefundStatus;
+  providerRefundId: string | null;
+  failureReason: string | null;
+}
+
+export interface VerifiedRefundResult {
+  // Provider-side refund identifier (Stripe re_...).
+  providerRefundId: string;
+  // Our refund id carried in the provider metadata, when present.
+  refundId: string | null;
+  status: ProviderRefundStatus;
+  amount: string;
+  currency: string;
+  failureReason: string | null;
+}
+
+/**
+ * Online providers expose refund operations in addition to the payment
+ * operations. CASH never implements them: its refunds are recorded manually by
+ * an administrator.
+ */
+export interface RefundPaymentProvider extends PaymentProvider {
+  refund(context: ProviderRefundContext): Promise<ProviderRefundResult>;
+  queryRefund?(context: ProviderRefundContext): Promise<ProviderRefundResult>;
+  verifyRefundWebhook?(
+    rawBody: Buffer | string,
+    headers: Record<string, string | string[] | undefined>,
+  ): VerifiedRefundResult | null;
+}
+
+export function isRefundPaymentProvider(
+  provider: PaymentProvider,
+): provider is RefundPaymentProvider {
+  return typeof (provider as RefundPaymentProvider).refund === 'function';
+}
+
 /**
  * Online providers expose the same two operations so booking logic never
  * depends on a specific gateway. CASH does not implement an external session;

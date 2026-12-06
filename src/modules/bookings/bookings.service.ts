@@ -24,8 +24,11 @@ import type { AuthenticatedUser } from '../../common/types/request-with-user.typ
 import {
   compareCalendarDates,
   enumerateCalendarDates,
+  hoursUntilInstant,
   isValidCalendarDate,
+  parseTimeOfDay,
   todayInTimeZone,
+  zonedDateTimeToInstant,
 } from '../../common/utils/calendar-date.util.js';
 import {
   addMoney,
@@ -35,9 +38,12 @@ import {
 import { BookingItemsService } from '../booking-items/booking-items.service.js';
 import type { PreparedBookingItem } from '../booking-items/booking-item.types.js';
 import { BookingItemEntity } from '../booking-items/entities/booking-item.entity.js';
+import { CancellationPoliciesService } from '../cancellation-policies/cancellation-policies.service.js';
+import { DEFAULT_HOTEL_CHECK_IN_TIME } from '../cancellation-policies/cancellation-policy.types.js';
 import { HotelEntity } from '../hotels/entities/hotel.entity.js';
 import { PartnerEntity } from '../partners/entities/partner.entity.js';
 import { PaymentEntity } from '../payments/entities/payment.entity.js';
+import { RefundsService } from '../refunds/refunds.service.js';
 import { RoomInventoriesService } from '../room-inventories/room-inventories.service.js';
 import type { RoomInventoryEntity } from '../room-inventories/entities/room-inventory.entity.js';
 import { RoomEntity } from '../rooms/entities/room.entity.js';
@@ -72,10 +78,7 @@ const ALLOWED_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
     BookingStatus.CANCELLED,
     BookingStatus.EXPIRED,
   ],
-  [BookingStatus.CONFIRMED]: [
-    BookingStatus.CANCELLED,
-    BookingStatus.COMPLETED,
-  ],
+  [BookingStatus.CONFIRMED]: [BookingStatus.CANCELLED, BookingStatus.COMPLETED],
   [BookingStatus.CANCELLED]: [],
   [BookingStatus.EXPIRED]: [],
   [BookingStatus.COMPLETED]: [],
@@ -108,6 +111,18 @@ export class BookingsService {
     @Optional()
     @InjectRepository(PartnerEntity)
     private readonly partnerRepo?: Repository<PartnerEntity>,
+
+    // Optional only for the legacy unit-test constructor. Nest injects every
+    // dependency below at runtime.
+    @Optional()
+    @InjectRepository(BookingItemEntity)
+    private readonly bookingItemRepo?: Repository<BookingItemEntity>,
+
+    @Optional()
+    private readonly cancellationPoliciesService?: CancellationPoliciesService,
+
+    @Optional()
+    private readonly refundsService?: RefundsService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -235,10 +250,48 @@ export class BookingsService {
   // Date and money helpers
   // ---------------------------------------------------------------------------
 
+  private timeZone(): string {
+    return this.config.get<string>('TZ') ?? 'Asia/Ho_Chi_Minh';
+  }
+
   private today(): string {
-    return todayInTimeZone(
-      this.config.get<string>('TZ') ?? 'Asia/Ho_Chi_Minh',
+    return todayInTimeZone(this.timeZone());
+  }
+
+  // Cancellation eligibility is measured against the hotel's check-in time on
+  // the booking's own check-in date, in the business timezone. The policy
+  // snapshot is never used to infer a date.
+  private async resolveCheckInInstant(
+    booking: Pick<BookingEntity, 'id' | 'check_in_date'>,
+  ): Promise<Date> {
+    let checkInTime = DEFAULT_HOTEL_CHECK_IN_TIME;
+
+    if (this.bookingItemRepo) {
+      const item = await this.bookingItemRepo
+        .createQueryBuilder('item')
+        .innerJoinAndSelect('item.room_type', 'room')
+        .innerJoinAndSelect('room.hotel', 'hotel')
+        .where('item.booking_id = :bookingId', { bookingId: booking.id })
+        .orderBy('item.created_at', 'ASC')
+        .getOne();
+      const hotelTime = item?.room_type?.hotel?.check_in_time;
+
+      if (hotelTime && parseTimeOfDay(hotelTime)) {
+        checkInTime = hotelTime;
+      }
+    }
+
+    return zonedDateTimeToInstant(
+      booking.check_in_date,
+      checkInTime,
+      this.timeZone(),
     );
+  }
+
+  private async hoursBeforeCheckIn(
+    booking: Pick<BookingEntity, 'id' | 'check_in_date'>,
+  ): Promise<number> {
+    return hoursUntilInstant(await this.resolveCheckInInstant(booking));
   }
 
   private getExpirationMinutes(): number {
@@ -253,9 +306,7 @@ export class BookingsService {
   // Check-out is exclusive: the returned list contains occupied nights only.
   private getStayDates(checkIn: string, checkOut: string): string[] {
     if (!isValidCalendarDate(checkIn) || !isValidCalendarDate(checkOut)) {
-      throw new BadRequestException(
-        this.i18n.t('errors.booking.invalidDate'),
-      );
+      throw new BadRequestException(this.i18n.t('errors.booking.invalidDate'));
     }
 
     if (compareCalendarDates(checkIn, checkOut) >= 0) {
@@ -420,7 +471,9 @@ export class BookingsService {
       );
     }
 
-    const uniqueRoomIds = [...new Set(dto.items.map((item) => item.room_type_id))];
+    const uniqueRoomIds = [
+      ...new Set(dto.items.map((item) => item.room_type_id)),
+    ];
 
     if (uniqueRoomIds.length !== dto.items.length) {
       throw new BadRequestException(
@@ -428,10 +481,7 @@ export class BookingsService {
       );
     }
 
-    const stayDates = this.getStayDates(
-      dto.check_in_date,
-      dto.check_out_date,
-    );
+    const stayDates = this.getStayDates(dto.check_in_date, dto.check_out_date);
 
     if (compareCalendarDates(dto.check_in_date, this.today()) < 0) {
       throw new BadRequestException(
@@ -518,6 +568,20 @@ export class BookingsService {
 
     const bookingId = await this.bookingRepo.manager.transaction(
       async (manager) => {
+        // The active policy is read and copied in the same transaction as the
+        // booking. A later policy change can never alter this booking.
+        const policySnapshot = this.cancellationPoliciesService
+          ? await this.cancellationPoliciesService.getActivePolicySnapshot(
+              manager,
+            )
+          : null;
+
+        if (this.cancellationPoliciesService && !policySnapshot) {
+          throw new BadRequestException(
+            this.i18n.t('errors.cancellationPolicy.noActivePolicy'),
+          );
+        }
+
         const prepared: PreparedBookingItem[] = [];
 
         // Deterministic order keeps concurrent transactions from locking the
@@ -570,9 +634,7 @@ export class BookingsService {
             });
           }
 
-          const subtotal = addMoney(
-            prepared.map((item) => item.subtotal),
-          );
+          const subtotal = addMoney(prepared.map((item) => item.subtotal));
           const discount = '0.00';
           const total = subtractMoney(subtotal, discount);
           const repo = manager.getRepository(BookingEntity);
@@ -595,6 +657,11 @@ export class BookingsService {
             expires_at: expiresAt,
             confirmed_at: null,
             cancelled_at: null,
+            cancellation_policy_id: policySnapshot?.policyId ?? null,
+            cancellation_policy_snapshot: policySnapshot,
+            cancellation_reason: null,
+            cancellation_fee: '0.00',
+            refundable_amount: '0.00',
           });
 
           await repo.save(booking);
@@ -631,10 +698,7 @@ export class BookingsService {
       );
     }
 
-    const stayDates = this.getStayDates(
-      dto.check_in_date,
-      dto.check_out_date,
-    );
+    const stayDates = this.getStayDates(dto.check_in_date, dto.check_out_date);
 
     if (compareCalendarDates(dto.check_in_date, this.today()) < 0) {
       throw new BadRequestException(
@@ -773,9 +837,7 @@ export class BookingsService {
         children: item.children ?? 0,
         is_available: itemAvailable,
         nights,
-        subtotal: addMoney(
-          nights.map((night) => night.subtotal ?? '0.00'),
-        ),
+        subtotal: addMoney(nights.map((night) => night.subtotal ?? '0.00')),
       });
     }
 
@@ -915,10 +977,7 @@ export class BookingsService {
     });
   }
 
-  async findOne(
-    id: string,
-    requester: Requester,
-  ): Promise<BookingResponseDto> {
+  async findOne(id: string, requester: Requester): Promise<BookingResponseDto> {
     return this.loadBookingForRequester(id, requester);
   }
 
@@ -1132,14 +1191,52 @@ export class BookingsService {
   // Cancellation and expiration
   // ---------------------------------------------------------------------------
 
-  async cancel(
-    id: string,
-    requester: Requester,
-  ): Promise<BookingResponseDto> {
-    this.assertCustomerRole(requester);
-    const today = this.today();
+  // Creates the refund rows and writes the cancellation audit fields on the
+  // booking. It must run inside the caller's transaction, after the booking
+  // row lock and before the status transition is saved.
+  private async recordCancellation(
+    manager: EntityManager,
+    booking: BookingEntity,
+    reason: string,
+    hoursBeforeCheckIn: number,
+  ): Promise<string[]> {
+    if (!this.refundsService) {
+      // Compatibility path for the original unit-test constructor: without
+      // the refunds module a paid booking still cannot be cancelled.
+      await this.assertNoSuccessfulPayment(manager, booking.id);
+      booking.cancellation_reason = reason;
+      booking.cancellation_fee = '0.00';
+      booking.refundable_amount = '0.00';
 
-    const bookingId = await this.bookingRepo.manager.transaction(
+      return [];
+    }
+
+    const result = await this.refundsService.createCancellationRefunds(
+      manager,
+      booking,
+      reason,
+      hoursBeforeCheckIn,
+    );
+
+    booking.cancellation_reason = reason;
+    booking.cancellation_fee = result.cancellationFee;
+    booking.refundable_amount = result.refundableAmount;
+
+    return result.refundIds;
+  }
+
+  private async processCancellationRefunds(refundIds: string[]): Promise<void> {
+    if (refundIds.length === 0 || !this.refundsService) {
+      return;
+    }
+
+    await this.refundsService.processRefunds(refundIds);
+  }
+
+  async cancel(id: string, requester: Requester): Promise<BookingResponseDto> {
+    this.assertCustomerRole(requester);
+
+    const result = await this.bookingRepo.manager.transaction(
       async (manager) => {
         const repo = manager.getRepository(BookingEntity);
         const booking = await repo.findOne({
@@ -1148,9 +1245,7 @@ export class BookingsService {
         });
 
         if (!booking || booking.customer_id !== requester.sub) {
-          throw new NotFoundException(
-            this.i18n.t('errors.booking.notFound'),
-          );
+          throw new NotFoundException(this.i18n.t('errors.booking.notFound'));
         }
 
         if (
@@ -1164,32 +1259,40 @@ export class BookingsService {
           );
         }
 
-        if (compareCalendarDates(booking.check_in_date, today) < 0) {
+        const hours = await this.hoursBeforeCheckIn(booking);
+
+        if (hours < 0) {
           throw new BadRequestException(
             this.i18n.t('errors.booking.cancelAfterCheckIn'),
           );
         }
 
-        // A captured payment has no refund path in this MVP, so a paid booking
-        // must not be cancelled. This also covers a CONFIRMED cash booking
-        // whose payment has already been collected.
-        await this.assertNoSuccessfulPayment(manager, booking.id);
+        const reason = 'Booking cancelled by customer';
+        const refundIds = await this.recordCancellation(
+          manager,
+          booking,
+          reason,
+          hours,
+        );
 
-        // Release first: if it fails, the status change is rolled back too.
+        // Release first: if it fails, the status change and refunds are rolled
+        // back too.
         await this.releaseBookingInventory(manager, booking.id);
         await this.applyStatusTransition(
           manager,
           booking,
           BookingStatus.CANCELLED,
           requester.sub,
-          'Booking cancelled by customer',
+          reason,
         );
 
-        return booking.id;
+        return { bookingId: booking.id, refundIds };
       },
     );
 
-    return this.loadBookingForRequester(bookingId, requester);
+    await this.processCancellationRefunds(result.refundIds);
+
+    return this.loadBookingForRequester(result.bookingId, requester);
   }
 
   async expireBookingById(id: string): Promise<boolean> {
@@ -1396,9 +1499,8 @@ export class BookingsService {
     requester: Requester,
   ): Promise<BookingResponseDto> {
     this.assertPartnerRole(requester);
-    const today = this.today();
 
-    const bookingId = await this.bookingRepo.manager.transaction(
+    const result = await this.bookingRepo.manager.transaction(
       async (manager) => {
         const repo = manager.getRepository(BookingEntity);
         const booking = await repo.findOne({
@@ -1410,9 +1512,7 @@ export class BookingsService {
           !booking ||
           !(await this.partnerOwnsBooking(manager, id, requester.sub))
         ) {
-          throw new NotFoundException(
-            this.i18n.t('errors.booking.notFound'),
-          );
+          throw new NotFoundException(this.i18n.t('errors.booking.notFound'));
         }
 
         if (
@@ -1426,27 +1526,38 @@ export class BookingsService {
           );
         }
 
-        if (compareCalendarDates(booking.check_in_date, today) < 0) {
+        const hours = await this.hoursBeforeCheckIn(booking);
+
+        if (hours < 0) {
           throw new BadRequestException(
             this.i18n.t('errors.booking.cancelAfterCheckIn'),
           );
         }
 
-        await this.assertNoSuccessfulPayment(manager, booking.id);
+        const reason = 'Booking cancelled by partner';
+        const refundIds = await this.recordCancellation(
+          manager,
+          booking,
+          reason,
+          hours,
+        );
+
         await this.releaseBookingInventory(manager, booking.id);
         await this.applyStatusTransition(
           manager,
           booking,
           BookingStatus.CANCELLED,
           requester.sub,
-          'Booking cancelled by partner',
+          reason,
         );
 
-        return booking.id;
+        return { bookingId: booking.id, refundIds };
       },
     );
 
-    return this.partnerFindOne(bookingId, requester);
+    await this.processCancellationRefunds(result.refundIds);
+
+    return this.partnerFindOne(result.bookingId, requester);
   }
 
   // ---------------------------------------------------------------------------
@@ -1468,7 +1579,7 @@ export class BookingsService {
       );
     }
 
-    const bookingId = await this.bookingRepo.manager.transaction(
+    const result = await this.bookingRepo.manager.transaction(
       async (manager) => {
         const repo = manager.getRepository(BookingEntity);
         const booking = await repo.findOne({
@@ -1477,10 +1588,10 @@ export class BookingsService {
         });
 
         if (!booking) {
-          throw new NotFoundException(
-            this.i18n.t('errors.booking.notFound'),
-          );
+          throw new NotFoundException(this.i18n.t('errors.booking.notFound'));
         }
+
+        let refundIds: string[] = [];
 
         if (dto.status === BookingStatus.COMPLETED) {
           if (booking.status !== BookingStatus.CONFIRMED) {
@@ -1502,9 +1613,16 @@ export class BookingsService {
             );
           }
 
-          // Admins cannot bypass payment integrity: a captured payment is not
-          // reversible in this MVP.
-          await this.assertNoSuccessfulPayment(manager, booking.id);
+          // Administrators may cancel after the hotel check-in time as an
+          // operational override; the policy's 0-hour rule then applies.
+          const hours = Math.max(0, await this.hoursBeforeCheckIn(booking));
+
+          refundIds = await this.recordCancellation(
+            manager,
+            booking,
+            reason,
+            hours,
+          );
           await this.releaseBookingInventory(manager, booking.id);
         }
 
@@ -1516,10 +1634,12 @@ export class BookingsService {
           reason,
         );
 
-        return booking.id;
+        return { bookingId: booking.id, refundIds };
       },
     );
 
-    return this.loadBookingForRequester(bookingId, requester);
+    await this.processCancellationRefunds(result.refundIds);
+
+    return this.loadBookingForRequester(result.bookingId, requester);
   }
 }

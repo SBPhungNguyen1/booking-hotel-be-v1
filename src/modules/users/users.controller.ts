@@ -12,8 +12,13 @@ import { UsersService } from './users.service.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 import { QueryUserDto } from './dto/query-user.dto.js';
+import { Roles } from '../../common/decorators/role.decorator.js';
+import { RoleEnum } from '../../common/enums/roles.enum.js';
+import { ApiBearerAuth } from '@nestjs/swagger';
 
 @Controller('users')
+@ApiBearerAuth()
+@Roles(RoleEnum.ADMIN)
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 

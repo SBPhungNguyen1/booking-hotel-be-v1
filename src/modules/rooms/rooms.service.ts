@@ -33,9 +33,14 @@ export type RoomWithImages = Omit<RoomEntity, 'images'> & {
   images: RoomImageResponseDto[];
 };
 
+// Approval is a platform-eligibility decision, not a management lock. Partners
+// keep configuring rooms while the hotel is being prepared (DRAFT/REJECTED) and
+// after it is approved. PENDING_APPROVAL freezes changes during review, and
+// SUSPENDED removes the hotel from operation.
 const EDITABLE_HOTEL_STATUSES: HotelStatus[] = [
   HotelStatus.DRAFT,
   HotelStatus.REJECTED,
+  HotelStatus.APPROVED,
 ];
 
 @Injectable()

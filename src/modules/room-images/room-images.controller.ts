@@ -48,7 +48,7 @@ export class RoomImagesController {
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
     description:
-      'Invalid image URL or the hotel is not in DRAFT/REJECTED status',
+      'Invalid image URL or the hotel is not in a status that allows image management (DRAFT, REJECTED or APPROVED)',
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
@@ -168,7 +168,7 @@ export class RoomImagesController {
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
     description:
-      'Invalid image URL or the hotel is not in DRAFT/REJECTED status',
+      'Invalid image URL or the hotel is not in a status that allows image management (DRAFT, REJECTED or APPROVED)',
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,
@@ -202,7 +202,8 @@ export class RoomImagesController {
   })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
-    description: 'The hotel is not in DRAFT or REJECTED status',
+    description:
+      'The hotel is not in a status that allows image management (DRAFT, REJECTED or APPROVED)',
   })
   @ApiResponse({
     status: HttpStatus.NOT_FOUND,

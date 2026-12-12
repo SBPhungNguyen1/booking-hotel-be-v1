@@ -33,7 +33,7 @@ export class UserEntity extends BaseEntity {
   @Column({ type: 'text', nullable: true })
   avatar_url?: string | null;
 
-  @Column({ type: 'boolean', default: false })
+  @Column({ type: 'boolean', default: true })
   is_email_verified!: boolean;
 
   @Column({ type: 'boolean', default: true })

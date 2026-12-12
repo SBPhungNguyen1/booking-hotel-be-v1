@@ -341,7 +341,6 @@ describe('RoomInventoriesService', () => {
 
     it.each([
       HotelStatus.PENDING_APPROVAL,
-      HotelStatus.APPROVED,
       HotelStatus.SUSPENDED,
     ])('rejects creation while the hotel is %s', async (status) => {
       hotelRepo.findOne.mockResolvedValueOnce(makeHotel({ status }));
@@ -361,6 +360,34 @@ describe('RoomInventoriesService', () => {
       await expect(
         service.create('hotel-1', 'room-1', dto, requester),
       ).resolves.toBeDefined();
+    });
+
+    it('allows creation while the hotel is APPROVED', async () => {
+      hotelRepo.findOne.mockResolvedValueOnce(
+        makeHotel({ status: HotelStatus.APPROVED }),
+      );
+
+      const result = await service.create('hotel-1', 'room-1', dto, requester);
+
+      expect(result).toMatchObject({
+        room_type_id: 'room-1',
+        date: '2026-12-10',
+        reserved_rooms: 0,
+      });
+      expect(inventoryRepo.manager.transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects any nonzero reserved_rooms even when it fits total_rooms', async () => {
+      await expect(
+        service.create(
+          'hotel-1',
+          'room-1',
+          Object.assign({}, dto, { reserved_rooms: 2 }),
+          requester,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(inventoryRepo.manager.transaction).not.toHaveBeenCalled();
     });
 
     it('rejects a customer even if the service is reached directly', async () => {
@@ -903,9 +930,42 @@ describe('RoomInventoriesService', () => {
       expect(txRepo.save).not.toHaveBeenCalled();
     });
 
-    it('rejects updates while the hotel is not editable', async () => {
+    it('allows updates while the hotel is APPROVED', async () => {
       hotelRepo.findOne.mockResolvedValueOnce(
         makeHotel({ status: HotelStatus.APPROVED }),
+      );
+      txRepo.findOne.mockResolvedValueOnce(makeInventory({ reserved_rooms: 2 }));
+
+      const result = await service.update(
+        'hotel-1',
+        'room-1',
+        'inventory-1',
+        { price_per_night: '1800000.00' },
+        requester,
+      );
+
+      expect(result.price_per_night).toBe('1800000.00');
+      expect(result.reserved_rooms).toBe(2);
+    });
+
+    it('reopens a closed inventory date so it becomes bookable again', async () => {
+      txRepo.findOne.mockResolvedValueOnce(makeInventory({ is_closed: true }));
+
+      const result = await service.update(
+        'hotel-1',
+        'room-1',
+        'inventory-1',
+        { is_closed: false },
+        requester,
+      );
+
+      expect(result.is_closed).toBe(false);
+      expect(result.bookable_rooms).toBe(10);
+    });
+
+    it('rejects updates while the hotel is not editable', async () => {
+      hotelRepo.findOne.mockResolvedValueOnce(
+        makeHotel({ status: HotelStatus.SUSPENDED }),
       );
 
       await expect(

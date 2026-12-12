@@ -23,10 +23,13 @@ import { RoomImageEntity } from './entities/room-image.entity.js';
 
 type Requester = Pick<AuthenticatedUser, 'sub' | 'roles'>;
 
-// Room images follow the same room type management window as the Rooms module.
+// Room images follow the same room type management window as the Rooms module:
+// editable while the hotel is prepared and after approval, frozen during review,
+// and blocked while the hotel is suspended.
 const EDITABLE_HOTEL_STATUSES: HotelStatus[] = [
   HotelStatus.DRAFT,
   HotelStatus.REJECTED,
+  HotelStatus.APPROVED,
 ];
 
 const IMAGE_ORDER = { display_order: 'ASC', created_at: 'ASC' } as const;

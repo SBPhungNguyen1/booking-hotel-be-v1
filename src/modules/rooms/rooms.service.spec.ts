@@ -274,7 +274,6 @@ describe('RoomsService', () => {
 
     it.each([
       HotelStatus.PENDING_APPROVAL,
-      HotelStatus.APPROVED,
       HotelStatus.SUSPENDED,
     ])('rejects creation while the hotel is %s', async (status) => {
       hotelRepo.findOne.mockResolvedValueOnce(makeHotel({ status }));
@@ -294,6 +293,21 @@ describe('RoomsService', () => {
       await expect(
         service.create('hotel-1', validCreateDto(), requester),
       ).resolves.toBeDefined();
+    });
+
+    it('allows creation while the hotel is APPROVED', async () => {
+      hotelRepo.findOne.mockResolvedValueOnce(
+        makeHotel({ status: HotelStatus.APPROVED }),
+      );
+
+      const result = await service.create(
+        'hotel-1',
+        validCreateDto(),
+        requester,
+      );
+
+      expect(result.hotel_id).toBe('hotel-1');
+      expect(roomRepo.save).toHaveBeenCalled();
     });
 
     it('rejects a user without a partner profile', async () => {
@@ -562,9 +576,27 @@ describe('RoomsService', () => {
       );
     });
 
-    it('rejects updating a room type of an APPROVED hotel', async () => {
+    it('allows updating a room type of an APPROVED hotel', async () => {
       hotelRepo.findOne.mockResolvedValueOnce(
         makeHotel({ status: HotelStatus.APPROVED }),
+      );
+
+      const result = await service.update(
+        'hotel-1',
+        'room-1',
+        { name: 'Renovated Room' },
+        requester,
+      );
+
+      expect(roomRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Renovated Room' }),
+      );
+      expect(result.name).toBe('Renovated Room');
+    });
+
+    it('rejects updating a room type of a SUSPENDED hotel', async () => {
+      hotelRepo.findOne.mockResolvedValueOnce(
+        makeHotel({ status: HotelStatus.SUSPENDED }),
       );
 
       await expect(
@@ -685,6 +717,29 @@ describe('RoomsService', () => {
 
       expect(first.is_active).toBe(true);
       expect(second.is_active).toBe(true);
+      expect(roomRepo.softDelete).not.toHaveBeenCalled();
+    });
+
+    it('activates a room type of an APPROVED hotel', async () => {
+      hotelRepo.findOne.mockResolvedValueOnce(
+        makeHotel({ status: HotelStatus.APPROVED }),
+      );
+      roomRepo.findOne.mockResolvedValueOnce(makeRoom({ is_active: false }));
+
+      const result = await service.activate('hotel-1', 'room-1', requester);
+
+      expect(result.is_active).toBe(true);
+      expect(roomRepo.softDelete).not.toHaveBeenCalled();
+    });
+
+    it('deactivates a room type of an APPROVED hotel without deleting it', async () => {
+      hotelRepo.findOne.mockResolvedValueOnce(
+        makeHotel({ status: HotelStatus.APPROVED }),
+      );
+
+      const result = await service.deactivate('hotel-1', 'room-1', requester);
+
+      expect(result.is_active).toBe(false);
       expect(roomRepo.softDelete).not.toHaveBeenCalled();
     });
 

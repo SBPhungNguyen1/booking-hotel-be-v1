@@ -278,7 +278,6 @@ describe('RoomImagesService', () => {
 
     it.each([
       HotelStatus.PENDING_APPROVAL,
-      HotelStatus.APPROVED,
       HotelStatus.SUSPENDED,
     ])('rejects creation while the hotel is %s', async (status) => {
       hotelRepo.findOne.mockResolvedValueOnce(makeHotel({ status }));
@@ -298,6 +297,19 @@ describe('RoomImagesService', () => {
       await expect(
         service.create('hotel-1', 'room-1', dto, requester),
       ).resolves.toBeDefined();
+    });
+
+    it('allows adding room images while the hotel is APPROVED', async () => {
+      hotelRepo.findOne.mockResolvedValueOnce(
+        makeHotel({ status: HotelStatus.APPROVED }),
+      );
+
+      const result = await service.create('hotel-1', 'room-1', dto, requester);
+
+      expect(imageRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ room_type_id: 'room-1' }),
+      );
+      expect(result.image_url).toBe('https://example.com/room-image.jpg');
     });
 
     it("does not let a partner add images to another partner's room type", async () => {
@@ -375,9 +387,26 @@ describe('RoomImagesService', () => {
       expect(imageRepo.save).not.toHaveBeenCalled();
     });
 
-    it('rejects updates while the hotel is not editable', async () => {
+    it('allows updating images while the hotel is APPROVED', async () => {
       hotelRepo.findOne.mockResolvedValueOnce(
         makeHotel({ status: HotelStatus.APPROVED }),
+      );
+      imageTxRepo.findOne.mockResolvedValueOnce(makeImage());
+
+      const result = await service.update(
+        'hotel-1',
+        'room-1',
+        'image-1',
+        { display_order: 1 },
+        requester,
+      );
+
+      expect(result.display_order).toBe(1);
+    });
+
+    it('rejects updates while the hotel is not editable', async () => {
+      hotelRepo.findOne.mockResolvedValueOnce(
+        makeHotel({ status: HotelStatus.SUSPENDED }),
       );
 
       await expect(
@@ -418,6 +447,16 @@ describe('RoomImagesService', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
 
       expect(imageRepo.softDelete).not.toHaveBeenCalled();
+    });
+
+    it('allows deleting images while the hotel is APPROVED', async () => {
+      hotelRepo.findOne.mockResolvedValueOnce(
+        makeHotel({ status: HotelStatus.APPROVED }),
+      );
+
+      await service.remove('hotel-1', 'room-1', 'image-1', requester);
+
+      expect(imageRepo.softDelete).toHaveBeenCalledWith('image-1');
     });
 
     it('rejects deletion while the hotel is not editable', async () => {

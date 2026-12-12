@@ -280,6 +280,9 @@ describe('MediaService', () => {
         service.uploadImage(makeFile(), MediaPurpose.HOTEL_IMAGE, partner),
       ).resolves.toBeDefined();
       await expect(
+        service.uploadImage(makeFile(), MediaPurpose.ROOM_IMAGE, partner),
+      ).resolves.toBeDefined();
+      await expect(
         service.uploadImage(makeFile(), MediaPurpose.ROOM_IMAGE, admin),
       ).resolves.toBeDefined();
     });

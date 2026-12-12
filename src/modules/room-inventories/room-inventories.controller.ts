@@ -59,7 +59,7 @@ export class RoomInventoriesController {
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
     description:
-      'Invalid date, quantity, price or the hotel is not in DRAFT/REJECTED status',
+      'Invalid date, quantity, price or the hotel is not in a status that allows inventory management (DRAFT, REJECTED or APPROVED)',
   })
   @ApiResponse({
     status: HttpStatus.CONFLICT,
@@ -306,7 +306,8 @@ export class RoomInventoriesController {
   })
   @ApiResponse({
     status: HttpStatus.BAD_REQUEST,
-    description: 'The hotel is not in DRAFT or REJECTED status',
+    description:
+      'The hotel is not in a status that allows inventory management (DRAFT, REJECTED or APPROVED)',
   })
   @ApiResponse({
     status: HttpStatus.CONFLICT,

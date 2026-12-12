@@ -528,6 +528,30 @@ describeDatabase('Booking workflow (PostgreSQL integration)', () => {
       expect(history[0].new_status).toBe(BookingStatus.PENDING);
     });
 
+    it('keeps an existing booking when the room type becomes inactive', async () => {
+      const { hotel, room } = await seedHotelAndRoom();
+      await seedInventory(room.id, checkIn);
+      await seedInventory(room.id, addDays(checkIn, 1));
+
+      const booking = await bookingsService.create(
+        makeDto(hotel.id, room.id) as never,
+        customer,
+      );
+
+      await roomRepo.update(room.id, { is_active: false });
+
+      expect(
+        await bookingRepo.findOneBy({ id: booking.id }),
+      ).not.toBeNull();
+
+      await expect(
+        bookingsService.create(
+          makeDto(hotel.id, room.id) as never,
+          otherCustomer,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
     it('rolls back the whole booking when one night is unavailable', async () => {
       const { hotel, room } = await seedHotelAndRoom();
       await seedInventory(room.id, checkIn);

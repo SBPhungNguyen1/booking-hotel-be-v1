@@ -52,9 +52,14 @@ type Requester = Pick<AuthenticatedUser, 'sub' | 'roles'>;
 
 const UNIQUE_VIOLATION_CODE = '23505';
 
+// Daily inventory is part of the hotel's operational configuration. An approved
+// hotel stays sellable and must remain manageable by its owning Partner;
+// PENDING_APPROVAL freezes changes during review and SUSPENDED removes it from
+// operation.
 const EDITABLE_HOTEL_STATUSES: HotelStatus[] = [
   HotelStatus.DRAFT,
   HotelStatus.REJECTED,
+  HotelStatus.APPROVED,
 ];
 
 function isUniqueViolation(error: unknown): boolean {
@@ -265,6 +270,17 @@ export class RoomInventoriesService {
     }
   }
 
+  // Reservations are owned by the booking flow. The DTO already restricts this
+  // field, and the service repeats the check so a direct caller cannot inject
+  // reservations either.
+  private assertNoPartnerReservedRooms(reservedRooms?: number): void {
+    if (reservedRooms !== undefined && reservedRooms !== 0) {
+      throw new BadRequestException(
+        this.i18n.t('errors.roomInventory.cannotModifyReserved'),
+      );
+    }
+  }
+
   private assertPrice(pricePerNight: string): void {
     if (!ROOM_INVENTORY_PRICE_PATTERN.test(pricePerNight)) {
       throw new BadRequestException(
@@ -318,6 +334,7 @@ export class RoomInventoriesService {
       dto.reserved_rooms ?? 0,
       room.total_rooms,
     );
+    this.assertNoPartnerReservedRooms(dto.reserved_rooms);
     this.assertPrice(dto.price_per_night);
 
     const values: Pick<

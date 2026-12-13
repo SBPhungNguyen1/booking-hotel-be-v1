@@ -1,4 +1,9 @@
 {
+  "dashboard": {
+    "invalidDateRange": "from phải là ngày hợp lệ và không sau to",
+    "adminRequiresAdmin": "Chỉ quản trị viên mới có thể truy cập bảng điều khiển quản trị",
+    "partnerRequiresPartner": "Chỉ đối tác mới có thể truy cập bảng điều khiển đối tác"
+  },
   "common": {
     "invalidSortField": "Trường sắp xếp không hợp lệ",
     "invalidSortOrder": "Thứ tự sắp xếp không hợp lệ",
@@ -173,6 +178,7 @@
     "providerError": "Nhà cung cấp thanh toán không thể xử lý yêu cầu",
     "cashHasNoCallback": "Thanh toán tiền mặt không có callback từ nhà cung cấp",
     "cashRequiresPartnerOrAdmin": "Chỉ đối tác sở hữu khách sạn hoặc quản trị viên mới có thể xác nhận thu tiền mặt",
+    "adminRequiresAdmin": "Chỉ quản trị viên mới có thể xem thanh toán của mọi đơn đặt phòng",
     "currencyNotSupported": "Nhà cung cấp thanh toán không hỗ trợ loại tiền {currency}",
     "amountNotRepresentable": "Số tiền của đơn đặt phòng không thể biểu diễn bởi nhà cung cấp thanh toán này",
     "invalidSignature": "Chữ ký của nhà cung cấp không hợp lệ",

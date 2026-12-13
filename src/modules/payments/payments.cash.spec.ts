@@ -61,6 +61,7 @@ describe('PaymentsService cash collection', () => {
 
   const bookingRepo = { findOne: vi.fn() };
   const paymentRepo = {
+    find: vi.fn(),
     findOne: vi.fn(),
     save: vi.fn(),
     manager: {
@@ -82,6 +83,7 @@ describe('PaymentsService cash collection', () => {
 
     bookingRepo.findOne.mockResolvedValue(makeBooking());
     paymentRepo.findOne.mockResolvedValue(makePayment());
+    paymentRepo.find.mockResolvedValue([makePayment()]);
     paymentRepo.save.mockImplementation(async (value: unknown) => value);
 
     partnerRepo.findOne.mockResolvedValue({ id: 'partner-1' });
@@ -118,6 +120,26 @@ describe('PaymentsService cash collection', () => {
       undefined,
       partnerRepo as unknown as Repository<PartnerEntity>,
     );
+  });
+
+  it('lets a partner read payments of a booking it owns', async () => {
+    const result = await service.findForBooking('booking-1', partner);
+
+    expect(result).toHaveLength(1);
+    expect(paymentRepo.find).toHaveBeenCalledWith({
+      where: { booking_id: 'booking-1' },
+      order: { created_at: 'DESC' },
+    });
+  });
+
+  it('hides the payments of a booking the partner does not own', async () => {
+    itemQuery.getExists.mockResolvedValue(false);
+
+    await expect(
+      service.findForBooking('booking-1', partner),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(paymentRepo.find).not.toHaveBeenCalled();
   });
 
   it('forbids a customer from confirming cash collection', async () => {

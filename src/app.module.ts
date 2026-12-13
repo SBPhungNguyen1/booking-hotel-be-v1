@@ -35,6 +35,8 @@ import { MediaModule } from './modules/media/media.module.js';
 import { CancellationPoliciesModule } from './modules/cancellation-policies/cancellation-policies.module.js';
 import { CancellationPolicyRulesModule } from './modules/cancellation-policy-rules/cancellation-policy-rules.module.js';
 import { RefundsModule } from './modules/refunds/refunds.module.js';
+import { AdminDashboardModule } from './modules/dashboards/admin-dashboard.module.js';
+import { PartnerDashboardModule } from './modules/dashboards/partner-dashboard.module.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
@@ -103,6 +105,8 @@ const __dirname = dirname(__filename);
     CancellationPoliciesModule,
     CancellationPolicyRulesModule,
     RefundsModule,
+    AdminDashboardModule,
+    PartnerDashboardModule,
   ],
   controllers: [AppController],
   providers: [AppService],

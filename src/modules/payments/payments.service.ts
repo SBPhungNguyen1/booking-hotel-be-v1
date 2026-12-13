@@ -105,6 +105,14 @@ export class PaymentsService {
     return requester.roles?.includes(RoleEnum.PARTNER) ?? false;
   }
 
+  private assertAdminRole(requester: Requester): void {
+    if (!this.isAdmin(requester)) {
+      throw new ForbiddenException(
+        this.i18n.t('errors.payment.adminRequiresAdmin'),
+      );
+    }
+  }
+
   // Resolves whether the requester owns a hotel that has this booking. The
   // caller's user id always comes from the verified JWT, never from input.
   private async partnerOwnsBooking(
@@ -186,6 +194,17 @@ export class PaymentsService {
     });
 
     return payments.map((payment) => PaymentResponseDto.fromEntity(payment));
+  }
+
+  // Admins inspect the payments of any booking, with no partner ownership
+  // check. The shared read stays in findForBooking so the ordering and the
+  // response shape cannot drift between the routes.
+  async findForBookingAsAdmin(
+    bookingId: string,
+    requester: Requester,
+  ): Promise<PaymentResponseDto[]> {
+    this.assertAdminRole(requester);
+    return this.findForBooking(bookingId, requester);
   }
 
   async findOne(id: string, requester: Requester): Promise<PaymentResponseDto> {

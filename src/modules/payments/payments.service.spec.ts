@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import type { I18nService } from '@nestjs/i18n';
@@ -130,6 +131,67 @@ describe('PaymentsService', () => {
       await expect(service.findOne('payment-1', admin)).resolves.toMatchObject({
         id: 'payment-1',
       });
+    });
+  });
+
+  describe('findForBookingAsAdmin', () => {
+    it('lists payments of a booking owned by another customer', async () => {
+      bookingRepo.findOne.mockResolvedValue(
+        makeBooking({ customer_id: 'someone-else' }),
+      );
+      paymentRepo.find.mockResolvedValue([
+        makePayment(),
+        makePayment({ id: 'payment-2' }),
+      ]);
+
+      const result = await service.findForBookingAsAdmin('booking-1', admin);
+
+      expect(result).toHaveLength(2);
+      expect(result[0]).toMatchObject({
+        id: 'payment-1',
+        booking_id: 'booking-1',
+        amount: '100.00',
+        currency: 'VND',
+        status: PaymentStatus.PENDING,
+      });
+    });
+
+    it('returns an empty list when the booking has no payments', async () => {
+      bookingRepo.findOne.mockResolvedValue(makeBooking());
+      paymentRepo.find.mockResolvedValue([]);
+
+      await expect(
+        service.findForBookingAsAdmin('booking-1', admin),
+      ).resolves.toEqual([]);
+    });
+
+    it('throws the standard 404 when the booking does not exist', async () => {
+      bookingRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.findForBookingAsAdmin('missing', admin),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(paymentRepo.find).not.toHaveBeenCalled();
+    });
+
+    it('reads only the requested booking, newest first', async () => {
+      bookingRepo.findOne.mockResolvedValue(makeBooking());
+      paymentRepo.find.mockResolvedValue([]);
+
+      await service.findForBookingAsAdmin('booking-1', admin);
+
+      expect(paymentRepo.find).toHaveBeenCalledWith({
+        where: { booking_id: 'booking-1' },
+        order: { created_at: 'DESC' },
+      });
+    });
+
+    it('forbids a non-admin requester', async () => {
+      await expect(
+        service.findForBookingAsAdmin('booking-1', customer),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(bookingRepo.findOne).not.toHaveBeenCalled();
+      expect(paymentRepo.find).not.toHaveBeenCalled();
     });
   });
 

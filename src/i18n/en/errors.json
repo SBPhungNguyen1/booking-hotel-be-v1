@@ -1,4 +1,9 @@
 {
+  "dashboard": {
+    "invalidDateRange": "from must be a valid date that is not after to",
+    "adminRequiresAdmin": "Only administrators can access the admin dashboard",
+    "partnerRequiresPartner": "Only partners can access the partner dashboard"
+  },
   "common": {
     "invalidSortField": "Invalid sort field",
     "invalidSortOrder": "Invalid sort order",
@@ -173,6 +178,7 @@
     "providerError": "The payment provider could not process the request",
     "cashHasNoCallback": "Cash payments have no provider callback",
     "cashRequiresPartnerOrAdmin": "Only a partner that owns the hotel or an administrator can confirm cash collection",
+    "adminRequiresAdmin": "Only administrators can read payments of any booking",
     "currencyNotSupported": "The {currency} currency is not supported by this payment provider",
     "amountNotRepresentable": "The booking amount cannot be represented by this payment provider",
     "invalidSignature": "The provider signature is invalid",

@@ -92,6 +92,31 @@ export class PartnerCashController {
 export class AdminCashController {
   constructor(private readonly paymentsService: PaymentsService) {}
 
+  @Get(':bookingId/payments')
+  @ApiOperation({
+    summary: 'List payments of any booking (ADMIN only)',
+    description:
+      'Admins can read the payment attempts of any booking. No partner ownership check applies. Results are ordered newest first.',
+  })
+  @ApiParam({ name: 'bookingId', description: 'Booking UUID', format: 'uuid' })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Payment attempts ordered newest first',
+    type: [PaymentResponseDto],
+  })
+  @ApiResponse({ status: HttpStatus.UNAUTHORIZED })
+  @ApiResponse({ status: HttpStatus.FORBIDDEN, description: 'Not an admin' })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'Booking not found',
+  })
+  findByBooking(
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
+    @Req() request: RequestWithUser,
+  ) {
+    return this.paymentsService.findForBookingAsAdmin(bookingId, request.user);
+  }
+
   @Post(':bookingId/payments/:paymentId/confirm-cash')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({

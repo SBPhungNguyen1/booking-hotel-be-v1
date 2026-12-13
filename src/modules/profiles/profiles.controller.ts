@@ -15,6 +15,7 @@ import {
 } from '@nestjs/swagger';
 
 import type { RequestWithUser } from '../../common/types/request-with-user.type.js';
+import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { ProfileResponseDto } from './dto/profile-response.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 import { ProfilesService } from './profiles.service.js';
@@ -81,5 +82,44 @@ export class ProfilesController {
     @Req() request: RequestWithUser,
   ) {
     return this.profilesService.updateMe(request.user.sub, updateProfileDto);
+  }
+
+  @Patch('change-password')
+  @ApiOperation({
+    summary: 'Change password',
+    description:
+      'Changes the password of the authenticated user. The user is resolved ' +
+      'from the verified JWT; no user id is accepted in the body. The new ' +
+      'password must match confirm_password, follow the same policy as ' +
+      'registration, and differ from the current password.',
+  })
+  @ApiBody({ type: ChangePasswordDto })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Password changed',
+    type: ProfileResponseDto,
+  })
+  @ApiResponse({
+    status: HttpStatus.BAD_REQUEST,
+    description:
+      'Incorrect current password, password mismatch, or the new password ' +
+      'is the same as the current password, or a field is invalid',
+  })
+  @ApiResponse({
+    status: HttpStatus.NOT_FOUND,
+    description: 'The authenticated user no longer exists',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Missing or invalid bearer token',
+  })
+  changePassword(
+    @Body() changePasswordDto: ChangePasswordDto,
+    @Req() request: RequestWithUser,
+  ) {
+    return this.profilesService.changePassword(
+      request.user.sub,
+      changePasswordDto,
+    );
   }
 }

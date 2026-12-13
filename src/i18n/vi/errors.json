@@ -28,7 +28,9 @@
     "emailInUse": "Email đã được sử dụng bởi tài khoản khác"
   },
   "profile": {
-    "notFound": "Không tìm thấy hồ sơ cá nhân"
+    "notFound": "Không tìm thấy hồ sơ cá nhân",
+    "incorrectOldPassword": "Mật khẩu hiện tại không đúng",
+    "samePassword": "Mật khẩu mới phải khác mật khẩu hiện tại"
   },
   "media": {
     "fileRequired": "Cần có tệp hình ảnh",

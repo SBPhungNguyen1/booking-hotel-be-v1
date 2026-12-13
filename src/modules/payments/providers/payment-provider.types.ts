@@ -27,6 +27,13 @@ export interface VerifiedPaymentResult {
   status: VerifiedPaymentStatus;
   paidAt: Date | null;
   failureReason: string | null;
+  // Provider event identifier, used only for audit logging. Never trusted for
+  // matching a payment.
+  eventId?: string | null;
+  // Our own payment id, read from the provider metadata the application wrote
+  // when it created the session. It is only a fallback when the stored
+  // provider reference is missing, and it is taken from a verified payload.
+  internalPaymentId?: string | null;
 }
 
 export interface ProviderRefundContext {

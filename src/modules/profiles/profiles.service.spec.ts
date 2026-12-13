@@ -1,13 +1,33 @@
-import { NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { I18nService } from '@nestjs/i18n';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 
+import {
+  comparePassword,
+  hashPassword,
+} from '../../common/utils/password.util.js';
 import { UserEntity } from '../users/entities/user.entity.js';
+import type { ChangePasswordDto } from './dto/change-password.dto.js';
 import type { UpdateProfileDto } from './dto/update-profile.dto.js';
 import { ProfilesService } from './profiles.service.js';
 
+// The real bcrypt calls are slow and are not under test here.
+vi.mock('../../common/utils/password.util.js', () => ({
+  hashPassword: vi.fn(),
+  comparePassword: vi.fn(),
+}));
+
 const USER_ID = 'user-1';
+
+const CHANGE_PASSWORD: ChangePasswordDto = {
+  old_password: 'CurrentPassword123!',
+  new_password: 'NewPassword123!',
+  confirm_password: 'NewPassword123!',
+};
 
 const makeUser = (overrides: Partial<UserEntity> = {}): UserEntity =>
   ({
@@ -27,16 +47,29 @@ const makeUser = (overrides: Partial<UserEntity> = {}): UserEntity =>
 describe('ProfilesService', () => {
   let service: ProfilesService;
 
+  const queryBuilder = {
+    addSelect: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    getOne: vi.fn(),
+  };
+
   const userRepo = {
     findOne: vi.fn(),
     save: vi.fn(),
+    createQueryBuilder: vi.fn(),
   };
 
   beforeEach(async () => {
     vi.resetAllMocks();
 
+    queryBuilder.addSelect.mockReturnThis();
+    queryBuilder.where.mockReturnThis();
+    userRepo.createQueryBuilder.mockReturnValue(queryBuilder);
+    queryBuilder.getOne.mockResolvedValue(makeUser());
     userRepo.findOne.mockResolvedValue(makeUser());
     userRepo.save.mockImplementation(async (user: UserEntity) => user);
+    vi.mocked(comparePassword).mockResolvedValue(true);
+    vi.mocked(hashPassword).mockResolvedValue('new-secret-hash');
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -184,6 +217,111 @@ describe('ProfilesService', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
 
       expect(userRepo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('changePassword', () => {
+    it('changes the password of the authenticated user', async () => {
+      const result = await service.changePassword(USER_ID, CHANGE_PASSWORD);
+
+      expect(vi.mocked(comparePassword)).toHaveBeenCalledWith(
+        CHANGE_PASSWORD.old_password,
+        'super-secret-hash',
+      );
+      expect(vi.mocked(hashPassword)).toHaveBeenCalledWith(
+        CHANGE_PASSWORD.new_password,
+      );
+      expect(userRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: USER_ID, password_hash: 'new-secret-hash' }),
+      );
+      expect(result.id).toBe(USER_ID);
+    });
+
+    it('looks the user up by the authenticated id only', async () => {
+      await service.changePassword(USER_ID, CHANGE_PASSWORD);
+
+      expect(userRepo.createQueryBuilder).toHaveBeenCalledTimes(1);
+      expect(queryBuilder.where).toHaveBeenCalledWith('user.id = :id', {
+        id: USER_ID,
+      });
+    });
+
+    it('rejects an incorrect current password', async () => {
+      vi.mocked(comparePassword).mockResolvedValue(false);
+
+      await expect(
+        service.changePassword(USER_ID, CHANGE_PASSWORD),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(vi.mocked(hashPassword)).not.toHaveBeenCalled();
+      expect(userRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects a confirmation that does not match the new password', async () => {
+      await expect(
+        service.changePassword(USER_ID, {
+          old_password: CHANGE_PASSWORD.old_password,
+          new_password: CHANGE_PASSWORD.new_password,
+          confirm_password: 'DifferentPassword123!',
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(vi.mocked(comparePassword)).not.toHaveBeenCalled();
+      expect(vi.mocked(hashPassword)).not.toHaveBeenCalled();
+      expect(userRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects a new password that equals the current one', async () => {
+      await expect(
+        service.changePassword(USER_ID, {
+          old_password: CHANGE_PASSWORD.old_password,
+          new_password: CHANGE_PASSWORD.old_password,
+          confirm_password: CHANGE_PASSWORD.old_password,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(vi.mocked(hashPassword)).not.toHaveBeenCalled();
+      expect(userRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('returns not found when the authenticated user no longer exists', async () => {
+      queryBuilder.getOne.mockResolvedValueOnce(null);
+
+      await expect(
+        service.changePassword(USER_ID, CHANGE_PASSWORD),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(vi.mocked(hashPassword)).not.toHaveBeenCalled();
+      expect(userRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('persists the new hash before returning', async () => {
+      const saveOrder: string[] = [];
+
+      vi.mocked(hashPassword).mockImplementation(async () => {
+        saveOrder.push('hash');
+        return 'new-secret-hash';
+      });
+      userRepo.save.mockImplementation(async (user: UserEntity) => {
+        saveOrder.push('save');
+        return user;
+      });
+
+      await service.changePassword(USER_ID, CHANGE_PASSWORD);
+
+      expect(saveOrder).toEqual(['hash', 'save']);
+      expect(userRepo.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('never returns the old hash or the new plaintext password', async () => {
+      const result = await service.changePassword(USER_ID, CHANGE_PASSWORD);
+      const serialized = JSON.stringify(result);
+
+      expect(result).not.toHaveProperty('password_hash');
+      expect(serialized).not.toContain('super-secret-hash');
+      expect(serialized).not.toContain('new-secret-hash');
+      expect(serialized).not.toContain(CHANGE_PASSWORD.new_password);
+      expect(serialized).not.toContain(CHANGE_PASSWORD.old_password);
     });
   });
 });

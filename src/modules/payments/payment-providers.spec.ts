@@ -226,6 +226,113 @@ describe('Stripe provider', () => {
     ).toThrow(BadRequestException);
   });
 
+  it('rejects a webhook without a signature header', () => {
+    const event = {
+      id: 'evt_6',
+      type: 'checkout.session.completed',
+      data: { object: { id: 'cs_test_6', payment_status: 'paid' } },
+    };
+
+    expect(() =>
+      provider.verifyWebhook(Buffer.from(JSON.stringify(event)), {}),
+    ).toThrow(BadRequestException);
+  });
+
+  it('rejects a signed but malformed payload', () => {
+    const timestamp = Math.floor(Date.now() / 1000);
+    const raw = 'not-json';
+    const signature = createHmac('sha256', webhookSecret)
+      .update(`${timestamp}.${raw}`)
+      .digest('hex');
+
+    expect(() =>
+      provider.verifyWebhook(Buffer.from(raw), {
+        'stripe-signature': `t=${timestamp},v1=${signature}`,
+      }),
+    ).toThrow(BadRequestException);
+  });
+
+  it('maps an async payment success and keeps the internal payment id', () => {
+    const event = {
+      id: 'evt_7',
+      type: 'checkout.session.async_payment_succeeded',
+      created: 1733400000,
+      data: {
+        object: {
+          id: 'cs_test_7',
+          payment_intent: 'pi_7',
+          payment_status: 'paid',
+          amount_total: 150000,
+          currency: 'vnd',
+          metadata: { payment_id: 'payment-7', booking_id: 'booking-7' },
+        },
+      },
+    };
+
+    const { rawBody, headers } = signed(event);
+    const result = provider.verifyWebhook(rawBody, headers);
+
+    expect(result.status).toBe('SUCCESS');
+    expect(result.providerReference).toBe('cs_test_7');
+    expect(result.eventId).toBe('evt_7');
+    expect(result.internalPaymentId).toBe('payment-7');
+    expect(result.paidAt?.getTime()).toBe(1733400000 * 1000);
+  });
+
+  it('maps an async payment failure to FAILED', () => {
+    const event = {
+      id: 'evt_8',
+      type: 'checkout.session.async_payment_failed',
+      data: {
+        object: {
+          id: 'cs_test_8',
+          payment_status: 'unpaid',
+          amount_total: 150000,
+          currency: 'vnd',
+        },
+      },
+    };
+
+    const { rawBody, headers } = signed(event);
+    const result = provider.verifyWebhook(rawBody, headers);
+
+    expect(result.status).toBe('FAILED');
+    expect(result.failureReason).toBe('checkout.session.async_payment_failed');
+    expect(result.paidAt).toBeNull();
+  });
+
+  it('treats an unpaid completed session as ignored', () => {
+    const event = {
+      id: 'evt_9',
+      type: 'checkout.session.completed',
+      data: {
+        object: {
+          id: 'cs_test_9',
+          payment_status: 'unpaid',
+          amount_total: 150000,
+          currency: 'vnd',
+        },
+      },
+    };
+
+    const { rawBody, headers } = signed(event);
+    expect(provider.verifyWebhook(rawBody, headers).status).toBe('IGNORED');
+  });
+
+  it('rejects a signed event without a Checkout Session id', () => {
+    const event = {
+      id: 'evt_10',
+      type: 'checkout.session.completed',
+      data: { object: { payment_status: 'paid' } },
+    };
+
+    const { rawBody, headers } = signed(event);
+
+    expect(() => provider.verifyWebhook(rawBody, headers)).toThrow(
+      BadRequestException,
+    );
+  });
+
   it('rejects an old signature outside the tolerance window', () => {
     const event = {
       id: 'evt_5',

@@ -32,7 +32,10 @@
   "profile": {
     "fullName": "full_name phải có độ dài từ 1 đến 100 ký tự",
     "phone": "phone phải là số điện thoại hợp lệ gồm 6 đến 20 ký tự",
-    "avatarUrl": "avatar_url phải là URL HTTP(S) hợp lệ"
+    "avatarUrl": "avatar_url phải là URL HTTP(S) hợp lệ",
+    "oldPassword": "old_password là bắt buộc và có tối đa 72 ký tự",
+    "newPassword": "new_password phải có độ dài từ 3 đến 72 ký tự",
+    "confirmPassword": "confirm_password phải có độ dài từ 3 đến 72 ký tự"
   },
   "media": {
     "purpose": "purpose phải là một trong AVATAR, HOTEL_IMAGE hoặc ROOM_IMAGE"

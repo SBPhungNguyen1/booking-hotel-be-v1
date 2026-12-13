@@ -28,7 +28,9 @@
     "emailInUse": "Email is already in use by another account"
   },
   "profile": {
-    "notFound": "Profile not found"
+    "notFound": "Profile not found",
+    "incorrectOldPassword": "The current password is incorrect",
+    "samePassword": "The new password must be different from the current password"
   },
   "media": {
     "fileRequired": "An image file is required",

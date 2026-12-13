@@ -52,6 +52,7 @@ interface StripeSession {
   payment_status?: string;
   amount_total?: number | null;
   currency?: string | null;
+  metadata?: Record<string, string> | null;
 }
 
 interface StripeRefund {
@@ -543,6 +544,8 @@ export class StripeProvider implements PaymentProvider, RefundPaymentProvider {
         status: 'IGNORED',
         paidAt: null,
         failureReason: null,
+        eventId: event.id ?? null,
+        internalPaymentId: session.metadata?.payment_id ?? null,
       };
     }
 
@@ -568,6 +571,8 @@ export class StripeProvider implements PaymentProvider, RefundPaymentProvider {
         ? new Date((event.created ?? Math.floor(Date.now() / 1000)) * 1000)
         : null,
       failureReason: isFailureEvent ? event.type : null,
+      eventId: event.id ?? null,
+      internalPaymentId: session.metadata?.payment_id ?? null,
     };
   }
 }

@@ -32,7 +32,10 @@
   "profile": {
     "fullName": "full_name must be between 1 and 100 characters",
     "phone": "phone must be a valid phone number with 6 to 20 characters",
-    "avatarUrl": "avatar_url must be a valid HTTP(S) URL"
+    "avatarUrl": "avatar_url must be a valid HTTP(S) URL",
+    "oldPassword": "old_password is required and must be at most 72 characters",
+    "newPassword": "new_password must be between 3 and 72 characters",
+    "confirmPassword": "confirm_password must be between 3 and 72 characters"
   },
   "media": {
     "purpose": "purpose must be one of AVATAR, HOTEL_IMAGE or ROOM_IMAGE"

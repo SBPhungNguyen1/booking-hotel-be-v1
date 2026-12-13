@@ -34,6 +34,7 @@ import { PaymentResponseDto } from './dto/payment-response.dto.js';
 import { RefundsService } from '../refunds/refunds.service.js';
 import { PaymentEntity } from './entities/payment.entity.js';
 import { PaymentProviderRegistry } from './providers/payment-provider.registry.js';
+import type { VerifiedPaymentResult } from './providers/payment-provider.types.js';
 import { isRefundPaymentProvider } from './providers/payment-provider.types.js';
 
 type Requester = Pick<AuthenticatedUser, 'sub' | 'roles'>;
@@ -53,6 +54,18 @@ export interface PaymentSuccessInput {
 
 export interface PaymentFailureInput {
   transaction_reference?: string;
+}
+
+// PROCESSED: the event changed a local payment. IGNORED: the event does not
+// affect payments. UNMATCHED: the event is valid but no local payment matches
+// it; it is acknowledged and logged for investigation, because a retry cannot
+// create the missing record.
+export type ProviderCallbackOutcome = 'PROCESSED' | 'IGNORED' | 'UNMATCHED';
+
+export interface ProviderCallbackAck {
+  received: true;
+  outcome: ProviderCallbackOutcome;
+  payment_id?: string;
 }
 
 @Injectable()
@@ -670,7 +683,7 @@ export class PaymentsService {
     method: PaymentMethod,
     rawBody: Buffer | string,
     headers: Record<string, string | string[] | undefined>,
-  ): Promise<{ received: true; payment_id?: string }> {
+  ): Promise<ProviderCallbackAck> {
     if (!this.providers) {
       throw new BadRequestException(
         this.i18n.t('errors.payment.providerDisabled', {
@@ -688,26 +701,38 @@ export class PaymentsService {
       const refundEvent = provider.verifyRefundWebhook(rawBody, headers);
 
       if (refundEvent) {
-        if (this.refundsService) {
-          await this.refundsService.applyProviderRefundEvent(refundEvent);
+        if (!this.refundsService) {
+          this.logger.warn(
+            `Refund event for ${refundEvent.providerRefundId} received but refunds are not enabled`,
+          );
+
+          return { received: true, outcome: 'IGNORED' };
         }
 
-        return { received: true };
+        await this.refundsService.applyProviderRefundEvent(refundEvent);
+
+        return { received: true, outcome: 'PROCESSED' };
       }
     }
 
     const result = provider.verifyWebhook(rawBody, headers);
 
     if (result.status === 'IGNORED') {
-      return { received: true };
+      return { received: true, outcome: 'IGNORED' };
     }
 
-    const payment = await this.paymentRepo.findOne({
-      where: { provider_reference: result.providerReference },
-    });
+    const payment = await this.findPaymentForCallback(result);
 
     if (!payment) {
-      throw new NotFoundException(this.i18n.t('errors.payment.notFound'));
+      // A signed event that matches no payment is never treated as success and
+      // never creates a payment record. Stripe retries non-2xx responses for
+      // days, and no retry can create the missing record, so the event is
+      // acknowledged and logged once for investigation instead.
+      this.logger.warn(
+        `Unmatched ${method} webhook ${result.eventId ?? 'without event id'}: no local payment for reference ${result.providerReference}`,
+      );
+
+      return { received: true, outcome: 'UNMATCHED' };
     }
 
     if (payment.payment_method.toUpperCase() !== method) {
@@ -747,7 +772,7 @@ export class PaymentsService {
         }
       }
 
-      return { received: true, payment_id: payment.id };
+      return { received: true, outcome: 'PROCESSED', payment_id: payment.id };
     }
 
     try {
@@ -794,13 +819,48 @@ export class PaymentsService {
           }
         }
 
-        return { received: true, payment_id: payment.id };
+        return { received: true, outcome: 'PROCESSED', payment_id: payment.id };
       }
 
       throw error;
     }
 
-    return { received: true, payment_id: payment.id };
+    return { received: true, outcome: 'PROCESSED', payment_id: payment.id };
+  }
+
+  // Matches the verified event to a local payment. The provider reference is
+  // the reliable key. The payment id in the provider metadata is only a
+  // fallback for an attempt whose reference was never stored, and the event
+  // never overwrites a different reference.
+  private async findPaymentForCallback(
+    result: VerifiedPaymentResult,
+  ): Promise<PaymentEntity | null> {
+    const byReference = await this.paymentRepo.findOne({
+      where: { provider_reference: result.providerReference },
+    });
+
+    if (byReference) {
+      return byReference;
+    }
+
+    if (!result.internalPaymentId) {
+      return null;
+    }
+
+    const byMetadata = await this.paymentRepo.findOne({
+      where: { id: result.internalPaymentId },
+    });
+
+    if (!byMetadata || byMetadata.provider_reference) {
+      return null;
+    }
+
+    await this.paymentRepo.update(byMetadata.id, {
+      provider_reference: result.providerReference,
+    });
+    byMetadata.provider_reference = result.providerReference;
+
+    return byMetadata;
   }
 
   private async markLateSuccess(

@@ -13,6 +13,18 @@ The API is built with NestJS, TypeORM and PostgreSQL. It is the backend for the 
 | Default HTTP port | `3001` (from `PORT`)                                  |
 | License           | `UNLICENSED` (`private: true`)                        |
 
+![alt text](image.png)
+
+### Demo Accounts
+
+Try the application: [Booking Hotel – Live Website](https://booking-hotel-omega-drab.vercel.app/)
+
+| Role     | Email                     | Password          |
+| -------- | ------------------------- | ----------------- |
+| Admin    | admin@bookinghotel.com    | _Not public_      |
+| Partner  | partner@bookinghotel.com  | `Partner@123456`  |
+| Customer | customer@bookinghotel.com | `Customer@123456` |
+
 ## Overview
 
 The system serves three user roles:
@@ -82,15 +94,17 @@ Key architectural characteristics:
 
 ## Tech Stack
 
+## Tech Stack
+
 | Category             | Technology                                                                    |
 | -------------------- | ----------------------------------------------------------------------------- |
-| Runtime              | Node.js 24 (CI)                                                               |
+| Runtime              | Node.js 24                                                                    |
 | Framework            | NestJS 12 (`@nestjs/common`, `@nestjs/core`)                                  |
 | Language             | TypeScript 6.0                                                                |
 | Module system        | ESM (`"type": "module"`)                                                      |
-| Database             | PostgreSQL 16 (Docker image `postgres:16`)                                    |
+| Database             | PostgreSQL 16 (Supabase)                                                      |
 | ORM                  | TypeORM 1.1 with `@nestjs/typeorm`                                            |
-| Cache / token store  | Redis 7 (`ioredis`; `redis:7-alpine` in Compose)                              |
+| Cache / token store  | Redis (Upstash Redis, `ioredis`)                                              |
 | Object storage / CDN | ImageKit (`@imagekit/nodejs`)                                                 |
 | Authentication       | JWT (`@nestjs/jwt`, `passport-jwt`), bcrypt, Google OAuth 2.0                 |
 | Payments             | Stripe Checkout API, MoMo Payment Gateway, cash                               |
@@ -99,10 +113,13 @@ Key architectural characteristics:
 | Scheduling           | `@nestjs/schedule` (`@Cron`)                                                  |
 | Testing              | Vitest 4, Supertest 7, `@vitest/coverage-v8`                                  |
 | Linting / formatting | Oxlint (type-aware), Prettier                                                 |
-| Package manager      | pnpm 10.30.2 (CI), lockfile `pnpm-lock.yaml`                                  |
-| Containerization     | Docker Compose (PostgreSQL, Redis, MinIO)                                     |
-
-Note: `bullmq` and `@nestjs/bullmq` are installed, but no queue is registered or used in the current code. MinIO runs in `docker-compose.yml`, but the application uploads images to ImageKit, not MinIO.
+| Package manager      | pnpm 10.30.2, lockfile `pnpm-lock.yaml`                                       |
+| Containerization     | Docker Compose (PostgreSQL, Redis, MinIO for local development)               |
+| Backend hosting      | Render                                                                        |
+| Frontend hosting     | Vercel                                                                        |
+| Database hosting     | Supabase                                                                      |
+| Redis hosting        | Upstash                                                                       |
+| Bot protection       | Cloudflare Turnstile                                                          |
 
 ## Architecture
 
@@ -594,7 +611,12 @@ Values come from `.env.example`. "Required" means the application reads the valu
 - Dates use `YYYY-MM-DD`. Money values are decimal strings with two decimals, for example `"4500000.00"`.
 - Exhaustive request/response schemas are in Swagger; the tables below list the implemented routes.
 
-### Endpoint summary
+<details>
+<summary><b>Endpoint summary (140 routes)</b> - bấm để xem</summary>
+
+<br>
+
+<!-- ### Endpoint summary -->
 
 140 route handlers are registered. "Bearer" means any authenticated user unless a role is named.
 
@@ -832,6 +854,8 @@ Values come from `.env.example`. "Required" means the application reads the valu
 | POST   | `/api/media/images`      | Upload one image (`multipart/form-data`)              | Bearer; `HOTEL_IMAGE`/`ROOM_IMAGE` require PARTNER or ADMIN |
 | GET    | `/api/admin/dashboard`   | Platform statistics for an optional `from`/`to` range | ADMIN                                                       |
 | GET    | `/api/partner/dashboard` | Partner statistics for owned hotels                   | PARTNER                                                     |
+
+</details>
 
 ## Authentication and Authorization
 

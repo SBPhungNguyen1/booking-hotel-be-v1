@@ -37,9 +37,6 @@ async function bootstrap() {
     allowedHeaders: ['Content-Type', 'Authorization'],
   });
 
-  console.log('FRONTEND_URL:', configService.get('FRONTEND_URL'));
-  console.log('CORS Origins:', corsOrigins);
-
   // swagger
   const config = new DocumentBuilder()
     .setTitle('Booking Hotel API')

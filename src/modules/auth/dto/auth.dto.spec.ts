@@ -10,6 +10,7 @@ describe('auth DTOs', () => {
       plainToInstance(LoginDto, {
         email: 'customer@example.com',
         password: 'StrongPassword123!',
+        turnstileToken: 'token',
       }),
     );
 
@@ -32,6 +33,7 @@ describe('auth DTOs', () => {
         confirm_password: 'StrongPassword123!',
         full_name: 'Demo Customer',
         role: RoleEnum.CUSTOMER,
+        turnstileToken: 'token',
       }),
     );
 

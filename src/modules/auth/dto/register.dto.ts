@@ -45,4 +45,12 @@ export class RegisterDto {
   @IsEnum(RoleEnum)
   @ApiProperty({ enum: RoleEnum, example: RoleEnum.CUSTOMER })
   role!: RoleEnum;
+
+  @ApiProperty({
+    example: '1x00000000000000000000AA',
+    description: 'Cloudflare Turnstile verification token',
+  })
+  @IsString()
+  @IsNotEmpty()
+  turnstileToken!: string;
 }

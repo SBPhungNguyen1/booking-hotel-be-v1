@@ -12,4 +12,12 @@ export class LoginDto {
   @IsString()
   @IsNotEmpty()
   password!: string;
+
+  @ApiProperty({
+    example: '1x00000000000000000000AA',
+    description: 'Cloudflare Turnstile verification token',
+  })
+  @IsString()
+  @IsNotEmpty()
+  turnstileToken!: string;
 }

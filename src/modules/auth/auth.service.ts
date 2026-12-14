@@ -30,6 +30,7 @@ import { UserTokenEntity } from './entities/auth.entity.js';
 import { OAuthAccountEntity } from './entities/oauth-account.entity.js';
 import { JwtPayload } from './strategies/auth.strategy.js';
 import { hashToken } from '../../common/utils/token.util.js';
+import { TurnstileService } from '../../common/turnstile/turnstile.service.js';
 
 export interface OAuthProfile {
   provider: string;
@@ -62,9 +63,13 @@ export class AuthService {
     private readonly configService: ConfigService,
 
     private readonly i18n: I18nService,
+
+    private readonly turnstileService: TurnstileService,
   ) {}
 
   async login(loginDto: LoginDto) {
+    await this.turnstileService.verify(loginDto.turnstileToken);
+
     const user = await this.userRepo
       .createQueryBuilder('user')
       .addSelect('user.password_hash')
@@ -117,11 +122,14 @@ export class AuthService {
   }
 
   async register(registerDto: RegisterDto) {
+    await this.turnstileService.verify(registerDto.turnstileToken);
+
     const {
       email,
       password,
       confirm_password,
       role: roleName,
+      turnstileToken: _turnstileToken,
       ...otherData
     } = registerDto;
 

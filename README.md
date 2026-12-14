@@ -1317,4 +1317,8 @@ Treat these as gaps to close before relying on the service in production.
 
 ## License
 
-This project is marked `"private": true` and `"license": "UNLICENSED"` in `package.json`. No `LICENSE` file is included. It is not published under an open-source license.
+This project is currently marked as `UNLICENSED` in `package.json` and does not include a license file.
+
+## Made with Passion
+
+_Built with curiosity, shaped by code, and made to connect_

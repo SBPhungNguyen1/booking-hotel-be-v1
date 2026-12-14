@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 import { AuthController } from './auth.controller.js';
 import { UsersModule } from '../users/users.module.js';
+import { TurnstileModule } from '../../common/turnstile/turnstile.module.js';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UserTokenEntity } from './entities/auth.entity.js';
 import { JwtModule } from '@nestjs/jwt';
@@ -21,6 +22,7 @@ import type { StringValue } from 'ms';
 
 @Module({
   imports: [
+    TurnstileModule,
     UsersModule,
     TypeOrmModule.forFeature([
       UserTokenEntity,

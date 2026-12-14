@@ -52,28 +52,51 @@ const __dirname = dirname(__filename);
     // }),
     ConfigModule.forRoot({ isGlobal: true }),
     ScheduleModule.forRoot(),
+    // CASE 1 - Local
+    // TypeOrmModule.forRootAsync({
+    //   useFactory: (configService: ConfigService) => {
+    //     const timezone = configService.getOrThrow<string>('TZ');
+    //     process.env.TZ = timezone;
+
+    //     return {
+    //       type: 'postgres',
+    //       host: configService.getOrThrow<string>('DB_HOST'),
+    //       port: configService.getOrThrow<number>('DB_PORT'),
+    //       username: configService.getOrThrow<string>('DB_USERNAME'),
+    //       password: configService.getOrThrow<string>('DB_PASSWORD'),
+    //       database: configService.getOrThrow<string>(`DB_DATABASE`),
+    //       // entities: [join(__dirname, '**', '*.entity{.ts,.js}')],
+    //       autoLoadEntities: true,
+    //       synchronize:
+    //         configService.getOrThrow<string>('NODE_ENV') === 'development',
+    //       extra: {
+    //         options: `-c timezone=${timezone}`,
+    //       },
+    //     };
+    //   },
+    //   inject: [ConfigService],
+    // }),
+    // CASE 2 - SUPABASE
     TypeOrmModule.forRootAsync({
+      inject: [ConfigService],
       useFactory: (configService: ConfigService) => {
         const timezone = configService.getOrThrow<string>('TZ');
         process.env.TZ = timezone;
-
         return {
-          type: 'postgres',
-          host: configService.getOrThrow<string>('DB_HOST'),
-          port: configService.getOrThrow<number>('DB_PORT'),
-          username: configService.getOrThrow<string>('DB_USERNAME'),
-          password: configService.getOrThrow<string>('DB_PASSWORD'),
-          database: configService.getOrThrow<string>(`DB_DATABASE`),
-          // entities: [join(__dirname, '**', '*.entity{.ts,.js}')],
-          autoLoadEntities: true,
+          type: 'postgres' as const,
+          url: configService.getOrThrow<string>('DATABASE_URL'),
+          entities: [join(__dirname, '**', '*.entity{.ts,.js}')],
           synchronize:
             configService.getOrThrow<string>('NODE_ENV') === 'development',
           extra: {
             options: `-c timezone=${timezone}`,
+            max: 5,
+          },
+          ssl: {
+            rejectUnauthorized: false,
           },
         };
       },
-      inject: [ConfigService],
     }),
     I18nModule.forRoot({
       defaultLocale: 'en',

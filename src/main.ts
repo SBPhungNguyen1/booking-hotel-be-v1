@@ -6,8 +6,6 @@ import { AppModule } from './app.module.js';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor.js';
 
 async function bootstrap() {
-  // rawBody keeps the unparsed payload so provider webhook signatures can be
-  // verified (Stripe requires the exact raw bytes).
   const app = await NestFactory.create(AppModule, { rawBody: true });
   const configService = app.get<ConfigService>(ConfigService);
 

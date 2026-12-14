@@ -11,6 +11,7 @@ import { UserEntity } from '../users/entities/user.entity.js';
 import { AuthService } from './auth.service.js';
 import { UserTokenEntity } from './entities/auth.entity.js';
 import { OAuthAccountEntity } from './entities/oauth-account.entity.js';
+import type { TurnstileService } from '../../common/turnstile/turnstile.service.js';
 
 const sha256 = (value: string) =>
   createHash('sha256').update(value).digest('hex');
@@ -66,6 +67,10 @@ describe('AuthService', () => {
     getOrThrow: vi.fn((key: string) => config[key]),
   };
 
+  const turnstileService = {
+    verify: vi.fn().mockResolvedValue(undefined),
+  };
+
   const manager = {
     findOne: vi.fn(),
     create: vi.fn(),
@@ -99,9 +104,9 @@ describe('AuthService', () => {
       jwtService as unknown as JwtService,
       configService as unknown as ConfigService,
       {
-        t: (key: string) =>
-          key === 'auth.loggedOut' ? 'Logged out' : key,
+        t: (key: string) => (key === 'auth.loggedOut' ? 'Logged out' : key),
       } as unknown as I18nService,
+      turnstileService as unknown as TurnstileService,
     );
   });
 

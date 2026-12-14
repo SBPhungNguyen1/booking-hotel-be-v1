@@ -15,7 +15,7 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
-    "seed": "typeorm-extension seed:run",
+    "seed": "typeorm-extension seed:run --name main.seeder.ts",
     "migration:run": "npm run build && node dist/database/migrate.js run",
     "migration:revert": "npm run build && node dist/database/migrate.js revert",
     "migration:show": "npm run build && node dist/database/migrate.js show",

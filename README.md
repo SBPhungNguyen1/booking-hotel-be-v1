@@ -146,6 +146,58 @@ npm run migration:revert
 Migrations execute from the compiled build. The installed `typeorm-extension`
 version has no migration CLI, so `src/database/migrate.ts` is the runner.
 
+### Development database seeding
+
+`src/database/seeds/main.seeder.ts` runs every seeder in foreign-key order:
+roles, users, extra demo accounts, partner profiles, amenity catalog,
+cancellation policy, hotels, room types, inventory, bookings, payments and
+reviews. `role.seeder.ts` and `user.seeder.ts` are unchanged and still run first.
+
+```bash
+npm run seed
+```
+
+The command targets `data-source.ts` and connects with `DB_HOST`, `DB_PORT`,
+`DB_USERNAME`, `DB_PASSWORD` and `DB_DATABASE` from `.env`. It also reads
+`SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_PARTNER_EMAIL`,
+`SEED_PARTNER_PASSWORD`, `SEED_CUSTOMER_EMAIL` and `SEED_CUSTOMER_PASSWORD` for
+the three base accounts, and `SEED_DEMO_PASSWORD` (default `Demo@123456`) for the
+additional accounts.
+
+Accounts created by the seed:
+
+| Role | Email | Password |
+|---|---|---|
+| ADMIN | `SEED_ADMIN_EMAIL` | `SEED_ADMIN_PASSWORD` |
+| PARTNER | `SEED_PARTNER_EMAIL` | `SEED_PARTNER_PASSWORD` |
+| PARTNER | `partner2@bookinghotel.com`, `partner3@bookinghotel.com` | `SEED_DEMO_PASSWORD` |
+| CUSTOMER | `SEED_CUSTOMER_EMAIL` | `SEED_CUSTOMER_PASSWORD` |
+| CUSTOMER | `customer2@bookinghotel.com` ... `customer5@bookinghotel.com` | `SEED_DEMO_PASSWORD` |
+
+Seeded data: 10 hotels across 3 partners (8 `APPROVED`, 1 `PENDING_APPROVAL`,
+1 `DRAFT`), 27 room types with images, a 5-category amenity catalog, daily
+inventory from 150 days back to 120 days ahead, 28 bookings (12 `COMPLETED`,
+6 `CONFIRMED`, 4 `PENDING`, 4 `CANCELLED`, 2 `EXPIRED`), matching payments and
+one refunded cancellation, and 8 reviews (4 with partner replies). Four
+`COMPLETED` bookings stay unreviewed so `POST /api/reviews` can be tested.
+
+Safety rules:
+
+- The seeder refuses to run unless `NODE_ENV` is `development` or `test`, and it
+  refuses a `DB_DATABASE` name that looks like production.
+- The normal command never truncates or resets anything. It only adds rows.
+- Every seeded row has a stable ID derived from a seed key, and rows are looked
+  up before they are written, so a second run creates no duplicates and leaves
+  existing rows (including partner price edits) untouched.
+- Inventory `reserved_rooms` is derived from the seeded `PENDING` and
+  `CONFIRMED` bookings. `COMPLETED`, `CANCELLED` and `EXPIRED` stays hold no
+  inventory.
+- Images use `picsum.photos` placeholder URLs. Nothing is uploaded to ImageKit.
+
+There is no destructive reset command. To start over, drop and recreate the
+empty development database and run `npm run seed` again. Do not run this against
+a database that holds data you need.
+
 ### Payments
 
 Supported methods: `CASH`, `STRIPE`, `MOMO`.

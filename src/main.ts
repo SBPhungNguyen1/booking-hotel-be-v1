@@ -19,8 +19,19 @@ async function bootstrap() {
   app.useGlobalInterceptors(new TransformInterceptor());
 
   // CORS
+  // app.enableCors({
+  //   origin: ['http://localhost:3000'],
+  //   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  //   allowedHeaders: ['Content-Type', 'Authorization'],
+  // });
+  const corsOrigins = configService
+    .getOrThrow<string>('FRONTEND_URL')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
   app.enableCors({
-    origin: ['http://localhost:3000'],
+    origin: corsOrigins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   });
@@ -40,7 +51,8 @@ async function bootstrap() {
   const port = configService.get<number>('PORT') ?? 3001;
   const host = configService.get<string>('HOST') ?? `localhost`;
 
-  await app.listen(port);
+  // await app.listen(port);
+  await app.listen(port, '0.0.0.0');
 
   console.log(`API connect at: http://${host}:${port}/api`);
   console.log(`Swagger: http://${host}:${port}/api-docs`);

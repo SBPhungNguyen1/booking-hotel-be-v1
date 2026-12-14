@@ -151,35 +151,65 @@ version has no migration CLI, so `src/database/migrate.ts` is the runner.
 `src/database/seeds/main.seeder.ts` runs every seeder in foreign-key order:
 roles, users, extra demo accounts, partner profiles, amenity catalog,
 cancellation policy, hotels, room types, inventory, bookings, payments and
-reviews. `role.seeder.ts` and `user.seeder.ts` are unchanged and still run first.
+reviews. `role.seeder.ts` still runs first; `user.seeder.ts` creates the
+admin and the slot-1 partner/customer accounts.
 
 ```bash
-npm run seed
+npm run seed        # or: npm run db:seed
 ```
 
 The command targets `data-source.ts` and connects with `DB_HOST`, `DB_PORT`,
-`DB_USERNAME`, `DB_PASSWORD` and `DB_DATABASE` from `.env`. It also reads
-`SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_PARTNER_EMAIL`,
-`SEED_PARTNER_PASSWORD`, `SEED_CUSTOMER_EMAIL` and `SEED_CUSTOMER_PASSWORD` for
-the three base accounts, and `SEED_DEMO_PASSWORD` (default `Demo@123456`) for the
-additional accounts.
+`DB_USERNAME`, `DB_PASSWORD` and `DB_DATABASE` from `.env`. Demo credentials
+are read only from environment variables — nothing is hardcoded in source
+and passwords are never logged:
 
-Accounts created by the seed:
+- Admin: `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`.
+- Partners 1–5: `SEED_PARTNER_1_EMAIL` / `SEED_PARTNER_1_PASSWORD` …
+  `SEED_PARTNER_5_EMAIL` / `SEED_PARTNER_5_PASSWORD`. Slot 1 falls back to
+  the legacy `SEED_PARTNER_EMAIL` / `SEED_PARTNER_PASSWORD` when the numbered
+  variables are unset, so existing `.env` files keep working.
+- Customers 1–10: `SEED_CUSTOMER_1_EMAIL` / `SEED_CUSTOMER_1_PASSWORD` …
+  `SEED_CUSTOMER_10_EMAIL` / `SEED_CUSTOMER_10_PASSWORD`, with the same
+  legacy fallback for slot 1 (`SEED_CUSTOMER_EMAIL` / `SEED_CUSTOMER_PASSWORD`).
 
-| Role | Email | Password |
-|---|---|---|
-| ADMIN | `SEED_ADMIN_EMAIL` | `SEED_ADMIN_PASSWORD` |
-| PARTNER | `SEED_PARTNER_EMAIL` | `SEED_PARTNER_PASSWORD` |
-| PARTNER | `partner2@bookinghotel.com`, `partner3@bookinghotel.com` | `SEED_DEMO_PASSWORD` |
-| CUSTOMER | `SEED_CUSTOMER_EMAIL` | `SEED_CUSTOMER_PASSWORD` |
-| CUSTOMER | `customer2@bookinghotel.com` ... `customer5@bookinghotel.com` | `SEED_DEMO_PASSWORD` |
+Copy the variables from `.env.example` into your local `.env` and set a
+unique email and password per account before seeding. If any required
+variable is missing or empty, the seeder stops before writing anything and
+lists every missing variable name (never a value).
 
-Seeded data: 10 hotels across 3 partners (8 `APPROVED`, 1 `PENDING_APPROVAL`,
-1 `DRAFT`), 27 room types with images, a 5-category amenity catalog, daily
-inventory from 150 days back to 120 days ahead, 28 bookings (12 `COMPLETED`,
-6 `CONFIRMED`, 4 `PENDING`, 4 `CANCELLED`, 2 `EXPIRED`), matching payments and
-one refunded cancellation, and 8 reviews (4 with partner replies). Four
-`COMPLETED` bookings stay unreviewed so `POST /api/reviews` can be tested.
+Seeded data:
+
+- 5 `PARTNER` accounts (each with a partner profile) and 10 `CUSTOMER`
+  accounts, all active and email-verified, passwords hashed with the same
+  bcrypt helper used by auth.
+- 30 hotels across Ho Chi Minh City (5), Da Nang (4), Ha Noi (4), Nha Trang
+  (4), Phu Quoc (4), Da Lat (3), Hoi An (3), Ha Long (2) and Hue (1),
+  distributed evenly — 6 hotels per partner. 26 are `APPROVED` (publicly
+  visible), 2 are `PENDING_APPROVAL` and 2 are `DRAFT` for dashboard testing.
+- 97 room types (at least 3 per hotel) with 2 images each; prices vary by
+  city, star rating and room category. `base_price` is stored as a decimal,
+  following the existing convention.
+- A shared amenity catalog (5 categories, 24 amenities) reused across
+  hotels; each hotel links multiple amenities matching its concept. There
+  is no room-amenity or favorites table in the schema, so room-level
+  amenities and wishlists are not seeded.
+- 3–5 hotel images per hotel (`picsum.photos` placeholders; nothing is
+  uploaded to ImageKit), check-in/check-out times, and the single active
+  cancellation policy that bookings snapshot.
+- Daily inventory for every room of approved hotels from 150 days back to
+  120 days ahead (covering the required 60–90 future days), with weekend
+  pricing and the usual closed/limited-availability test dates.
+- 31 bookings (14 `COMPLETED`, 7 `CONFIRMED`, 4 `PENDING`, 4 `CANCELLED`,
+  2 `EXPIRED`) with matching payments and one refunded cancellation, plus
+  10 reviews on completed stays (5 with partner replies). Four `COMPLETED`
+  bookings stay unreviewed so `POST /api/reviews` can be tested. Seeded
+  STRIPE payments carry clearly-marked `dev-seed-…` references only; no real
+  gateway transaction is fabricated.
+
+Troubleshooting: "Missing required seed environment variables" means one or
+more `SEED_PARTNER_<n>_*` / `SEED_CUSTOMER_<n>_*` values are unset or empty
+in `.env`; "Refusing to seed" means `NODE_ENV` is not `development`/`test`
+or the database name looks like production.
 
 Safety rules:
 

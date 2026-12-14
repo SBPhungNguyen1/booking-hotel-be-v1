@@ -4,6 +4,8 @@ import {
   addDays,
   assertSeedEnvironment,
   isWeekend,
+  resolveSeedCredential,
+  resolveSeedCredentials,
   seedBookingCode,
   seedId,
   stayNights,
@@ -52,5 +54,51 @@ describe('seed utils', () => {
 
     process.env.DB_DATABASE = 'booking-hotel-db-v1';
     expect(() => assertSeedEnvironment()).not.toThrow();
+  });
+
+  it('resolves seed credentials from env and reports missing variable names only', () => {
+    const specs = [
+      {
+        key: 'partner2',
+        emailEnv: 'SEED_PARTNER_2_EMAIL',
+        passwordEnv: 'SEED_PARTNER_2_PASSWORD',
+      },
+      {
+        key: 'customer6',
+        emailEnv: 'SEED_CUSTOMER_6_EMAIL',
+        passwordEnv: 'SEED_CUSTOMER_6_PASSWORD',
+      },
+    ];
+
+    expect(resolveSeedCredential({}, specs[0])).toBeNull();
+    expect(resolveSeedCredential({ SEED_PARTNER_2_EMAIL: '  ' }, specs[0])).toBeNull();
+
+    let message = '';
+    try {
+      resolveSeedCredentials(
+        { SEED_PARTNER_2_EMAIL: 'partner2@example.test' },
+        specs,
+      );
+    } catch (error) {
+      message = (error as Error).message;
+    }
+
+    expect(message).toContain('SEED_PARTNER_2_PASSWORD');
+    expect(message).toContain('SEED_CUSTOMER_6_EMAIL');
+    expect(message).toContain('SEED_CUSTOMER_6_PASSWORD');
+    expect(message).not.toContain('partner2@example.test');
+
+    const resolved = resolveSeedCredentials(
+      {
+        SEED_PARTNER_2_EMAIL: 'partner2@example.test',
+        SEED_PARTNER_2_PASSWORD: 'not-a-real-password',
+        SEED_CUSTOMER_6_EMAIL: 'customer6@example.test',
+        SEED_CUSTOMER_6_PASSWORD: 'not-a-real-password',
+      },
+      specs,
+    );
+
+    expect(resolved.get('partner2')?.email).toBe('partner2@example.test');
+    expect(resolved.get('customer6')?.password).toBe('not-a-real-password');
   });
 });

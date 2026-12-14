@@ -143,6 +143,73 @@ export function money(amount: number): string {
   return formatMoney(BigInt(amount) * 100n);
 }
 
+export interface SeedCredentialSpec {
+  key: string;
+  emailEnv: string;
+  passwordEnv: string;
+}
+
+export interface SeedCredentials {
+  email: string;
+  password: string;
+}
+
+// Reads one pair of seed credentials from the environment. Empty strings are
+// treated as unset so a copied `.env.example` line fails the same way as a
+// missing line. Returns null instead of throwing so callers can collect every
+// missing variable before reporting. Values are never logged here.
+export function resolveSeedCredential(
+  env: NodeJS.ProcessEnv,
+  spec: SeedCredentialSpec,
+): SeedCredentials | null {
+  const email = env[spec.emailEnv]?.trim();
+  const password = env[spec.passwordEnv];
+
+  if (!email || !password) {
+    return null;
+  }
+
+  return { email, password };
+}
+
+// Resolves every demo account up front. When anything is missing the error
+// names all missing variables (never their values) so the developer can fix
+// `.env` in one pass instead of discovering one failure per run.
+export function resolveSeedCredentials(
+  env: NodeJS.ProcessEnv,
+  specs: readonly SeedCredentialSpec[],
+): Map<string, SeedCredentials> {
+  const resolved = new Map<string, SeedCredentials>();
+  const missing: string[] = [];
+
+  for (const spec of specs) {
+    const credentials = resolveSeedCredential(env, spec);
+
+    if (!credentials) {
+      if (!env[spec.emailEnv]?.trim()) {
+        missing.push(spec.emailEnv);
+      }
+
+      if (!env[spec.passwordEnv]) {
+        missing.push(spec.passwordEnv);
+      }
+
+      continue;
+    }
+
+    resolved.set(spec.key, credentials);
+  }
+
+  if (missing.length > 0) {
+    throw new Error(
+      `[Seeder] Missing required seed environment variables: ${missing.join(', ')}. ` +
+        'Copy them from .env.example into your .env and set a value for each demo account.',
+    );
+  }
+
+  return resolved;
+}
+
 export function logger(scope: string): {
   info: (message: string) => void;
   skip: (message: string) => void;

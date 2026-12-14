@@ -30,7 +30,7 @@ export default class HotelSeeder implements Seeder {
       const imageRepo = manager.getRepository(HotelImageEntity);
       const adminId = this.context.userId('admin');
 
-      for (const hotel of HOTELS) {
+      for (const [hotelIndex, hotel] of HOTELS.entries()) {
         const partnerId = this.context.partnerId(hotel.partnerKey);
 
         const existing = await hotelRepo.findOne({
@@ -118,7 +118,10 @@ export default class HotelSeeder implements Seeder {
         });
 
         if (imageCount === 0) {
-          const rows = [0, 1, 2].map((index) =>
+          // 3-5 images per hotel, varied deterministically by catalog
+          // position so neighbouring hotels do not share an image count.
+          const imageTotal = 3 + (hotelIndex % 3);
+          const rows = Array.from({ length: imageTotal }, (_, index) =>
             imageRepo.create({
               id: seedId(`hotel-image:${hotel.key}:${index}`),
               hotel_id: hotelId,

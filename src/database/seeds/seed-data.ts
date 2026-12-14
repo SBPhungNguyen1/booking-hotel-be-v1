@@ -1,5 +1,9 @@
 import { BookingStatus } from '../../common/enums/booking.enum.js';
 import { HotelStatus } from '../../common/enums/hotel-status.enum.js';
+import {
+  EXPANDED_HOTELS,
+  EXPANDED_ROOM_TYPES,
+} from './seed-data-expanded.js';
 import { dayOffset, isWeekend, stayNights } from './seed.utils.js';
 
 // -----------------------------------------------------------------------------
@@ -8,9 +12,12 @@ import { dayOffset, isWeekend, stayNights } from './seed.utils.js';
 
 // The role and user seeders already create the admin, one partner and one
 // customer. Only the accounts those seeders do not create are listed here.
+// Login credentials are never stored in this file: each entry names the
+// environment variables the demo account is read from (see `.env.example`).
 export interface ExtraUserSeed {
   key: string;
-  email: string;
+  emailEnv: string;
+  passwordEnv: string;
   full_name: string;
   phone: string;
   role: 'PARTNER' | 'CUSTOMER';
@@ -22,65 +29,73 @@ export interface ExtraUserSeed {
   };
 }
 
-export const EXTRA_USERS: ExtraUserSeed[] = [
-  {
-    key: 'partner2',
-    email: 'partner2@bookinghotel.com',
-    full_name: 'Vu Thi Mai',
-    phone: '0900000012',
+function partnerAccount(
+  slot: number,
+  full_name: string,
+  phone: string,
+  partner: ExtraUserSeed['partner'],
+): ExtraUserSeed {
+  return {
+    key: `partner${slot}`,
+    emailEnv: `SEED_PARTNER_${slot}_EMAIL`,
+    passwordEnv: `SEED_PARTNER_${slot}_PASSWORD`,
+    full_name,
+    phone,
     role: 'PARTNER',
-    partner: {
-      business_name: 'An Nam Hospitality Group',
-      business_phone: '02435551212',
-      business_email: 'contact@annamhospitality.vn',
-      tax_code: '0101234567',
-    },
-  },
-  {
-    key: 'partner3',
-    email: 'partner3@bookinghotel.com',
-    full_name: 'Do Van Long',
-    phone: '0900000013',
-    role: 'PARTNER',
-    partner: {
-      business_name: 'Bien Xanh Hotels JSC',
-      business_phone: '02363555888',
-      business_email: 'hello@bienxanhhotels.vn',
-      tax_code: '0312345678',
-    },
-  },
-  {
-    key: 'customer2',
-    email: 'customer2@bookinghotel.com',
-    full_name: 'Tran Minh Anh',
-    phone: '0912345602',
-    role: 'CUSTOMER',
-  },
-  {
-    key: 'customer3',
-    email: 'customer3@bookinghotel.com',
-    full_name: 'Le Quoc Bao',
-    phone: '0912345603',
-    role: 'CUSTOMER',
-  },
-  {
-    key: 'customer4',
-    email: 'customer4@bookinghotel.com',
-    full_name: 'Pham Thu Ha',
-    phone: '0912345604',
-    role: 'CUSTOMER',
-  },
-  {
-    key: 'customer5',
-    email: 'customer5@bookinghotel.com',
-    full_name: 'Nguyen Duc Huy',
-    phone: '0912345605',
-    role: 'CUSTOMER',
-  },
-];
+    partner,
+  };
+}
 
-export const DEMO_PASSWORD_ENV = 'SEED_DEMO_PASSWORD';
-export const DEMO_PASSWORD_FALLBACK = 'Demo@123456';
+function customerAccount(
+  slot: number,
+  full_name: string,
+  phone: string,
+): ExtraUserSeed {
+  return {
+    key: `customer${slot}`,
+    emailEnv: `SEED_CUSTOMER_${slot}_EMAIL`,
+    passwordEnv: `SEED_CUSTOMER_${slot}_PASSWORD`,
+    full_name,
+    phone,
+    role: 'CUSTOMER',
+  };
+}
+
+export const EXTRA_USERS: ExtraUserSeed[] = [
+  partnerAccount(2, 'Vu Thi Mai', '0900000012', {
+    business_name: 'An Nam Hospitality Group',
+    business_phone: '02435551212',
+    business_email: 'contact@annamhospitality.vn',
+    tax_code: '0101234567',
+  }),
+  partnerAccount(3, 'Do Van Long', '0900000013', {
+    business_name: 'Bien Xanh Hotels JSC',
+    business_phone: '02363555888',
+    business_email: 'hello@bienxanhhotels.vn',
+    tax_code: '0312345678',
+  }),
+  partnerAccount(4, 'Hoang Minh Duc', '0900000014', {
+    business_name: 'Mekong Bay Resorts Ltd',
+    business_phone: '02923876543',
+    business_email: 'stay@mekongbayresorts.vn',
+    tax_code: '1801234567',
+  }),
+  partnerAccount(5, 'Nguyen Thanh Tam', '0900000015', {
+    business_name: 'Tam Giang Hospitality Co., Ltd',
+    business_phone: '02406667788',
+    business_email: 'hello@tamgianghospitality.vn',
+    tax_code: '0201234567',
+  }),
+  customerAccount(2, 'Tran Minh Anh', '0912345602'),
+  customerAccount(3, 'Le Quoc Bao', '0912345603'),
+  customerAccount(4, 'Pham Thu Ha', '0912345604'),
+  customerAccount(5, 'Nguyen Duc Huy', '0912345605'),
+  customerAccount(6, 'Bui Khanh Linh', '0912345606'),
+  customerAccount(7, 'Dang Tuan Anh', '0912345607'),
+  customerAccount(8, 'Vo Thi Ngoc', '0912345608'),
+  customerAccount(9, 'Ngo Gia Huy', '0912345609'),
+  customerAccount(10, 'Duong My Duyen', '0912345610'),
+];
 
 // Business details for every partner profile. partner1 is the account created
 // by the existing user seeder, which has no partner profile yet.
@@ -117,6 +132,22 @@ export const PARTNER_PROFILES: PartnerProfileSeed[] = [
     business_phone: '02363555888',
     business_email: 'hello@bienxanhhotels.vn',
     tax_code: '0312345678',
+  },
+  {
+    key: 'partner4',
+    userKey: 'partner4',
+    business_name: 'Mekong Bay Resorts Ltd',
+    business_phone: '02923876543',
+    business_email: 'stay@mekongbayresorts.vn',
+    tax_code: '1801234567',
+  },
+  {
+    key: 'partner5',
+    userKey: 'partner5',
+    business_name: 'Tam Giang Hospitality Co., Ltd',
+    business_phone: '02406667788',
+    business_email: 'hello@tamgianghospitality.vn',
+    tax_code: '0201234567',
   },
 ];
 
@@ -346,6 +377,38 @@ export const AMENITIES: AmenitySeed[] = [
     slug: 'massage',
     icon: 'hand-sparkles',
   },
+  {
+    key: 'beach-access',
+    categoryKey: 'wellness',
+    name_en: 'Beach access',
+    name_vi: 'Truy cập bãi biển',
+    slug: 'beach-access',
+    icon: 'umbrella-beach',
+  },
+  {
+    key: 'children-play-area',
+    categoryKey: 'wellness',
+    name_en: "Children's play area",
+    name_vi: 'Khu vui chơi trẻ em',
+    slug: 'children-play-area',
+    icon: 'children',
+  },
+  {
+    key: 'conference-room',
+    categoryKey: 'services',
+    name_en: 'Conference room',
+    name_vi: 'Phòng hội nghị',
+    slug: 'conference-room',
+    icon: 'people-group',
+  },
+  {
+    key: 'rooftop-lounge',
+    categoryKey: 'dining',
+    name_en: 'Rooftop lounge',
+    name_vi: 'Sân thượng thư giãn',
+    slug: 'rooftop-lounge',
+    icon: 'martini-glass',
+  },
 ];
 
 // -----------------------------------------------------------------------------
@@ -374,7 +437,7 @@ export interface HotelSeed {
   amenityKeys: string[];
 }
 
-export const HOTELS: HotelSeed[] = [
+const BASE_HOTELS: HotelSeed[] = [
   {
     key: 'h1',
     partnerKey: 'partner1',
@@ -686,6 +749,10 @@ export const HOTELS: HotelSeed[] = [
   },
 ];
 
+// The full demo catalog: the original hotels above plus the expanded set in
+// `seed-data-expanded.ts` (20 more hotels, 6 owned by each of the 5 partners).
+export const HOTELS: HotelSeed[] = [...BASE_HOTELS, ...EXPANDED_HOTELS];
+
 // -----------------------------------------------------------------------------
 // Room types
 // -----------------------------------------------------------------------------
@@ -704,7 +771,7 @@ export interface RoomTypeSeed {
   isActive: boolean;
 }
 
-export const ROOM_TYPES: RoomTypeSeed[] = [
+const BASE_ROOM_TYPES: RoomTypeSeed[] = [
   {
     key: 'h1-standard-double',
     hotelKey: 'h1',
@@ -1060,6 +1127,11 @@ export const ROOM_TYPES: RoomTypeSeed[] = [
     basePrice: 600000,
     isActive: true,
   },
+];
+
+export const ROOM_TYPES: RoomTypeSeed[] = [
+  ...BASE_ROOM_TYPES,
+  ...EXPANDED_ROOM_TYPES,
 ];
 
 export const ROOM_TYPE_BY_KEY = new Map(
@@ -1497,6 +1569,41 @@ export const BOOKINGS: BookingSeed[] = [
     createdDaysBeforeCheckIn: 2,
     payment: { method: 'STRIPE', status: 'FAILED' },
   },
+
+  // ---- Expanded-catalog stays (hotels h11 and later) ----
+  {
+    key: 'b29',
+    customerKey: 'customer6',
+    hotelKey: 'h11',
+    rooms: [{ roomKey: 'h11-deluxe-king', quantity: 1, adults: 2, children: 0 }],
+    checkInOffset: -35,
+    checkOutOffset: -32,
+    status: BookingStatus.COMPLETED,
+    createdDaysBeforeCheckIn: 18,
+    payment: { method: 'STRIPE', status: 'SUCCESS' },
+  },
+  {
+    key: 'b30',
+    customerKey: 'customer7',
+    hotelKey: 'h22',
+    rooms: [{ roomKey: 'h22-sea-view-deluxe', quantity: 1, adults: 2, children: 1 }],
+    checkInOffset: -50,
+    checkOutOffset: -47,
+    status: BookingStatus.COMPLETED,
+    createdDaysBeforeCheckIn: 28,
+    payment: { method: 'CASH', status: 'SUCCESS' },
+  },
+  {
+    key: 'b31',
+    customerKey: 'customer8',
+    hotelKey: 'h25',
+    rooms: [{ roomKey: 'h25-beach-villa', quantity: 1, adults: 2, children: 0 }],
+    checkInOffset: 18,
+    checkOutOffset: 21,
+    status: BookingStatus.CONFIRMED,
+    createdDaysBeforeCheckIn: 7,
+    payment: { method: 'CASH', status: 'PENDING' },
+  },
 ];
 
 // Bookings whose nights occupy inventory: PENDING holds it until expiry, and
@@ -1610,5 +1717,26 @@ export const REVIEWS: ReviewSeed[] = [
     comment:
       'Yên tĩnh, gần phố cổ và có xe đạp miễn phí. Đồ ăn sáng đơn giản nhưng ngon.',
     createdDaysAfterCheckOut: 2,
+  },
+  {
+    key: 'r09',
+    bookingKey: 'b29',
+    rating: 5,
+    comment:
+      'Excellent business hotel in District 1 — fast Wi-Fi, quiet rooms and a ' +
+      'breakfast buffet that starts early enough for a 7am meeting.',
+    createdDaysAfterCheckOut: 2,
+    partnerReply:
+      'Thank you for the kind words. We look forward to welcoming you back on your next trip to Ho Chi Minh City.',
+    repliedDaysAfterReview: 1,
+  },
+  {
+    key: 'r10',
+    bookingKey: 'b30',
+    rating: 4,
+    comment:
+      'Ban công nhìn ra biển rất đẹp, hồ bơi sạch và nhân viên nhiệt tình. ' +
+      'Chỉ hơi đông vào cuối tuần nên bữa sáng phải chờ một chút.',
+    createdDaysAfterCheckOut: 3,
   },
 ];

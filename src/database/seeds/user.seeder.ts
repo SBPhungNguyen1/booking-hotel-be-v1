@@ -11,6 +11,9 @@ export default class UserSeeder implements Seeder {
     const userRepo = dataSource.getRepository(UserEntity);
     const roleRepo = dataSource.getRepository(RoleEntity);
 
+    // Slot 1 accounts prefer the numbered variables
+    // (SEED_PARTNER_1_*/SEED_CUSTOMER_1_*) and fall back to the legacy
+    // singular names so existing `.env` files keep working.
     const accounts = [
       {
         email: process.env.SEED_ADMIN_EMAIL,
@@ -18,29 +21,39 @@ export default class UserSeeder implements Seeder {
         full_name: 'System Administrator',
         phone: '0900000001',
         role: RoleEnum.ADMIN,
+        missingHint: 'SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD',
       },
       {
-        email: process.env.SEED_PARTNER_EMAIL,
-        password: process.env.SEED_PARTNER_PASSWORD,
+        email: process.env.SEED_PARTNER_1_EMAIL ?? process.env.SEED_PARTNER_EMAIL,
+        password:
+          process.env.SEED_PARTNER_1_PASSWORD ??
+          process.env.SEED_PARTNER_PASSWORD,
         full_name: 'Hotel Partner',
         phone: '0900000002',
         role: RoleEnum.PARTNER,
+        missingHint:
+          'SEED_PARTNER_1_EMAIL/SEED_PARTNER_1_PASSWORD (or legacy SEED_PARTNER_EMAIL/SEED_PARTNER_PASSWORD)',
       },
       {
-        email: process.env.SEED_CUSTOMER_EMAIL,
-        password: process.env.SEED_CUSTOMER_PASSWORD,
+        email:
+          process.env.SEED_CUSTOMER_1_EMAIL ?? process.env.SEED_CUSTOMER_EMAIL,
+        password:
+          process.env.SEED_CUSTOMER_1_PASSWORD ??
+          process.env.SEED_CUSTOMER_PASSWORD,
         full_name: 'Demo Customer',
         phone: '0900000003',
         role: RoleEnum.CUSTOMER,
+        missingHint:
+          'SEED_CUSTOMER_1_EMAIL/SEED_CUSTOMER_1_PASSWORD (or legacy SEED_CUSTOMER_EMAIL/SEED_CUSTOMER_PASSWORD)',
       },
     ];
 
     for (const account of accounts) {
-      const { email, password, full_name, phone, role } = account;
+      const { email, password, full_name, phone, role, missingHint } = account;
 
       if (!email || !password) {
         throw new Error(
-          `SEED_${role}_EMAIL and SEED_${role}_PASSWORD must be defined`,
+          `${missingHint} must be defined (see .env.example)`,
         );
       }
 

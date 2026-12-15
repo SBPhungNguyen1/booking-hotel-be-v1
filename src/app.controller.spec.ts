@@ -1,14 +1,25 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { DataSource } from 'typeorm';
 
 describe('AppController', () => {
   let appController: AppController;
 
+  const mockDataSource = {
+    query: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
+  };
+
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
       controllers: [AppController],
-      providers: [AppService],
+      providers: [
+        AppService,
+        {
+          provide: DataSource,
+          useValue: mockDataSource,
+        },
+      ],
     }).compile();
 
     appController = app.get<AppController>(AppController);

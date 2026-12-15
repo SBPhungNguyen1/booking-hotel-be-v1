@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { AppService } from './app.service.js';
 import { Public } from './common/decorators/public.decorator.js';
 
@@ -10,5 +10,17 @@ export class AppController {
   @Public()
   getHello(): string {
     return this.appService.getHello();
+  }
+
+  @Get('health')
+  @Public()
+  async healthCheck() {
+    const health = await this.appService.healthCheck();
+
+    if (health.status === 'error') {
+      throw new ServiceUnavailableException(health);
+    }
+
+    return health;
   }
 }

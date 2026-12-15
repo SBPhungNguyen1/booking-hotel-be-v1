@@ -38,7 +38,7 @@ export class PartnersController {
   constructor(private readonly partnersService: PartnersService) {}
 
   @Post()
-  @Roles(RoleEnum.PARTNER)
+  @Roles(RoleEnum.CUSTOMER, RoleEnum.PARTNER)
   @ApiOperation({ summary: 'Create the authenticated user partner profile' })
   @ApiBody({ type: CreatePartnerDto })
   @ApiResponse({
@@ -48,7 +48,7 @@ export class PartnersController {
   })
   @ApiResponse({
     status: HttpStatus.FORBIDDEN,
-    description: 'The user does not have the PARTNER role',
+    description: 'The user is not authorized to create a partner profile',
   })
   @ApiResponse({
     status: HttpStatus.CONFLICT,

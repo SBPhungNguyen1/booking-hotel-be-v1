@@ -18,6 +18,7 @@ import { UpdatePartnerDto } from './dto/update-partner.dto.js';
 import { PartnerEntity } from './entities/partner.entity.js';
 import { AdminCreatePartnerDto } from './dto/admin-create-partner.dto.js';
 import { UserEntity } from '../users/entities/user.entity.js';
+import { RoleEntity } from '../roles/entities/role.entity.js';
 
 type Requester = Pick<AuthenticatedUser, 'sub' | 'roles'>;
 
@@ -29,6 +30,9 @@ export class PartnersService {
 
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
+
+    @InjectRepository(RoleEntity)
+    private readonly roleRepo: Repository<RoleEntity>,
 
     private readonly i18n: I18nService,
   ) {}
@@ -72,12 +76,17 @@ export class PartnersService {
     createPartnerDto: CreatePartnerDto,
     requester: Requester,
   ): Promise<PartnerEntity> {
-    if (!this.hasRole(requester, RoleEnum.PARTNER)) {
+    // Allow both CUSTOMER and PARTNER roles to register
+    const hasCustomerRole = this.hasRole(requester, RoleEnum.CUSTOMER);
+    const hasPartnerRole = this.hasRole(requester, RoleEnum.PARTNER);
+
+    if (!hasCustomerRole && !hasPartnerRole) {
       throw new ForbiddenException(
-        this.i18n.t('errors.partner.createRequiresPartnerRole'),
+        this.i18n.t('errors.partner.createRequiresCustomerOrPartnerRole'),
       );
     }
 
+    // Check if user already has a partner profile
     const isProfileExisted = await this.partnerRepo.exists({
       where: { user_id: requester.sub },
     });
@@ -86,18 +95,84 @@ export class PartnersService {
       throw new ConflictException(this.i18n.t('errors.partner.alreadyExists'));
     }
 
-    // user_id always comes from the authenticated JWT, never from the body.
-    const partner = this.partnerRepo.create({
-      business_name: createPartnerDto.business_name,
-      business_phone: createPartnerDto.business_phone ?? null,
-      business_email: createPartnerDto.business_email ?? null,
-      tax_code: createPartnerDto.tax_code ?? null,
-      user_id: requester.sub,
+    // Load the user with their current roles
+    const user = await this.userRepo.findOne({
+      where: { id: requester.sub },
+      relations: { roles: true },
     });
 
-    const saved = await this.partnerRepo.save(partner);
+    if (!user) {
+      throw new NotFoundException(this.i18n.t('errors.user.notFound'));
+    }
 
-    return this.findOne(saved.id, requester);
+    // Find the PARTNER role
+    const partnerRole = await this.roleRepo.findOne({
+      where: { name: RoleEnum.PARTNER },
+    });
+
+    if (!partnerRole) {
+      throw new BadRequestException(
+        this.i18n.t('errors.partner.partnerRoleNotFound'),
+      );
+    }
+
+    // Check if user already has PARTNER role
+    const alreadyHasPartnerRole = user.roles?.some(
+      (role) => role.name === RoleEnum.PARTNER,
+    );
+
+    // Use a transaction to ensure atomicity of role assignment and profile creation
+    return this.userRepo.manager.transaction(async (manager) => {
+      // If user doesn't have PARTNER role, add it
+      if (!alreadyHasPartnerRole) {
+        // First, lock the user row WITHOUT joining roles to avoid
+        // "FOR UPDATE cannot be applied to the nullable side of an outer join"
+        const lockedUser = await manager.findOne(UserEntity, {
+          where: { id: user.id },
+          lock: { mode: 'pessimistic_write' },
+        });
+
+        if (!lockedUser) {
+          throw new NotFoundException(this.i18n.t('errors.user.notFound'));
+        }
+
+        // Then load roles separately (no lock needed - user row is already locked)
+        const userWithRoles = await manager.findOne(UserEntity, {
+          where: { id: user.id },
+          relations: { roles: true },
+        });
+
+        if (!userWithRoles) {
+          throw new NotFoundException(this.i18n.t('errors.user.notFound'));
+        }
+
+        userWithRoles.roles = [...(userWithRoles.roles ?? []), partnerRole];
+        await manager.save(userWithRoles);
+      }
+
+      // Create the Partner Profile
+      const partner = manager.create(PartnerEntity, {
+        business_name: createPartnerDto.business_name,
+        business_phone: createPartnerDto.business_phone ?? null,
+        business_email: createPartnerDto.business_email ?? null,
+        tax_code: createPartnerDto.tax_code ?? null,
+        user_id: requester.sub,
+      });
+
+      const saved = await manager.save(partner);
+
+      // Load the created partner with user relation for the response
+      const partnerWithUser = await manager.findOne(PartnerEntity, {
+        where: { id: saved.id },
+        relations: { user: true },
+      });
+
+      if (!partnerWithUser) {
+        throw new NotFoundException(this.i18n.t('errors.partner.notFound'));
+      }
+
+      return partnerWithUser;
+    });
   }
 
   async adminCreate(

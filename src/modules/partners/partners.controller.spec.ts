@@ -101,6 +101,7 @@ describe('PartnersController', () => {
       RoleEnum.PARTNER,
     ]);
     expect(Reflect.getMetadata(ROLES_KEY, handlerFor('create'))).toEqual([
+      RoleEnum.CUSTOMER,
       RoleEnum.PARTNER,
     ]);
     expect(Reflect.getMetadata(ROLES_KEY, handlerFor('findAll'))).toEqual([

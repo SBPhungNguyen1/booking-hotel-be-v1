@@ -54,10 +54,12 @@
     "accessDenied": "Chỉ đối tác và quản trị viên mới có thể truy cập hồ sơ đối tác",
     "ownProfileOnly": "Bạn chỉ có thể truy cập hồ sơ đối tác của chính mình",
     "createRequiresPartnerRole": "Chỉ người dùng có vai trò PARTNER mới có thể tạo hồ sơ đối tác",
+    "createRequiresCustomerOrPartnerRole": "Chỉ khách hàng hoặc đối tác mới có thể đăng ký làm đối tác",
     "alreadyExists": "Người dùng này đã có hồ sơ đối tác",
     "adminCreateForbidden": "Chỉ quản trị viên mới có thể tạo hồ sơ đối tác cho người dùng khác",
     "targetMissingPartnerRole": "Người dùng được chọn phải có vai trò PARTNER",
-    "listForbidden": "Chỉ quản trị viên mới có thể liệt kê hồ sơ đối tác"
+    "listForbidden": "Chỉ quản trị viên mới có thể liệt kê hồ sơ đối tác",
+    "partnerRoleNotFound": "Vai trò PARTNER chưa được cấu hình trong hệ thống"
   },
   "category": {
     "notFound": "Không tìm thấy danh mục",

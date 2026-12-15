@@ -76,6 +76,7 @@ const __dirname = dirname(__filename);
     //   },
     //   inject: [ConfigService],
     // }),
+
     // CASE 2 - SUPABASE
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],

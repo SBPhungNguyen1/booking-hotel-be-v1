@@ -39,10 +39,38 @@ export function assertSeedEnvironment(): void {
     );
   }
 
-  const database = (process.env.DB_DATABASE ?? '').trim();
+  // OP-1: LOCAL
+  // const database = (process.env.DB_DATABASE ?? '').trim();
 
-  if (database.length === 0) {
-    throw new Error('[Seeder] Refusing to seed: DB_DATABASE is not set.');
+  // if (database.length === 0) {
+  //   throw new Error('[Seeder] Refusing to seed: DB_DATABASE is not set.');
+  // }
+
+  // if (PRODUCTION_DATABASE_PATTERN.test(database)) {
+  //   throw new Error(
+  //     `[Seeder] Refusing to seed "${database}": the database name looks like production.`,
+  //   );
+  // }
+
+  // OP-2: SUPABASE
+  const databaseUrl = process.env.DATABASE_URL?.trim();
+
+  if (!databaseUrl) {
+    throw new Error('[Seeder] Refusing to seed: DATABASE_URL is not set.');
+  }
+
+  let database: string;
+
+  try {
+    database = decodeURIComponent(new URL(databaseUrl).pathname.slice(1));
+  } catch {
+    throw new Error('[Seeder] Refusing to seed: DATABASE_URL is invalid.');
+  }
+
+  if (!database) {
+    throw new Error(
+      '[Seeder] Refusing to seed: database name could not be determined from DATABASE_URL.',
+    );
   }
 
   if (PRODUCTION_DATABASE_PATTERN.test(database)) {

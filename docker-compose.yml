@@ -45,6 +45,6 @@ services:
       - minio_data:/data
 
 volumes:
-  # postgres_data:
+  postgres_data:
   redis_data:
   minio_data:

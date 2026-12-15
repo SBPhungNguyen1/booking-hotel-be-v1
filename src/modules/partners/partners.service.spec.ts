@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
@@ -6,12 +7,14 @@ import {
 import { I18nService } from '@nestjs/i18n';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { EntityManager } from 'typeorm';
 
 import { RoleEnum } from '../../common/enums/roles.enum.js';
 import type { QueryPartnerDto } from './dto/query-partner.dto.js';
 import type { UpdatePartnerDto } from './dto/update-partner.dto.js';
 import { UserEntity } from '../users/entities/user.entity.js';
 import { PartnerEntity } from './entities/partner.entity.js';
+import { RoleEntity } from '../roles/entities/role.entity.js';
 import { PartnersService } from './partners.service.js';
 
 const makePartner = (overrides: Partial<PartnerEntity> = {}): PartnerEntity =>
@@ -24,13 +27,42 @@ const makePartner = (overrides: Partial<PartnerEntity> = {}): PartnerEntity =>
     tax_code: '0312345678',
     created_at: new Date('2026-01-01T00:00:00.000Z'),
     updated_at: new Date('2026-01-01T00:00:00.000Z'),
+    user: undefined,
     ...overrides,
   }) as PartnerEntity;
+
+const makeUser = (overrides: Partial<UserEntity> = {}): UserEntity =>
+  ({
+    id: 'user-1',
+    email: 'customer@example.com',
+    password_hash: 'hashed',
+    full_name: 'Test User',
+    phone: null,
+    avatar_url: null,
+    is_email_verified: true,
+    is_active: true,
+    roles: [],
+    created_at: new Date('2026-01-01T00:00:00.000Z'),
+    updated_at: new Date('2026-01-01T00:00:00.000Z'),
+    ...overrides,
+  }) as UserEntity;
+
+const makeRole = (overrides: Partial<RoleEntity> = {}): RoleEntity =>
+  ({
+    id: 'role-partner-1',
+    name: RoleEnum.PARTNER,
+    description: 'Hotel partner',
+    created_at: new Date('2026-01-01T00:00:00.000Z'),
+    updated_at: new Date('2026-01-01T00:00:00.000Z'),
+    ...overrides,
+  }) as RoleEntity;
 
 const partnerUser = { sub: 'user-1', roles: [RoleEnum.PARTNER] };
 const otherPartnerUser = { sub: 'user-2', roles: [RoleEnum.PARTNER] };
 const adminUser = { sub: 'admin-1', roles: [RoleEnum.ADMIN] };
 const customerUser = { sub: 'customer-1', roles: [RoleEnum.CUSTOMER] };
+const customerWithPartnerRoleUser = { sub: 'user-3', roles: [RoleEnum.CUSTOMER, RoleEnum.PARTNER] };
+const userWithOtherRoles = { sub: 'user-4', roles: [RoleEnum.CUSTOMER, 'OTHER_ROLE'] };
 
 describe('PartnersService', () => {
   let service: PartnersService;
@@ -55,8 +87,17 @@ describe('PartnersService', () => {
     createQueryBuilder: vi.fn(() => queryBuilder),
   };
 
-  // adminCreate looks up the target user and its roles.
   const userRepo = {
+    findOne: vi.fn(),
+    manager: {
+      transaction: vi.fn(),
+      findOne: vi.fn(),
+      save: vi.fn(),
+      create: vi.fn(),
+    },
+  };
+
+  const roleRepo = {
     findOne: vi.fn(),
   };
 
@@ -79,6 +120,16 @@ describe('PartnersService', () => {
     partnerRepo.exists.mockResolvedValue(false);
     partnerRepo.softDelete.mockResolvedValue({ affected: 1, raw: [] });
 
+    // Mock transaction to call the callback with a mock manager
+    userRepo.manager.transaction.mockImplementation(async (cb: (manager: EntityManager) => Promise<PartnerEntity>) => {
+      const mockManager = {
+        findOne: vi.fn(),
+        save: vi.fn().mockImplementation(async (item: any) => item),
+        create: vi.fn((Entity: any, data: any) => ({ ...data, id: 'partner-1' })),
+      };
+      return cb(mockManager as any);
+    });
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PartnersService,
@@ -94,6 +145,10 @@ describe('PartnersService', () => {
           provide: getRepositoryToken(UserEntity),
           useValue: userRepo,
         },
+        {
+          provide: getRepositoryToken(RoleEntity),
+          useValue: roleRepo,
+        },
       ],
     }).compile();
 
@@ -105,40 +160,210 @@ describe('PartnersService', () => {
   });
 
   describe('create', () => {
-    it('creates a profile for the authenticated partner', async () => {
-      const dto = {
-        business_name: 'Sunrise Hotel',
-        business_phone: '0901234567',
-        business_email: 'contact@sunrisehotel.com',
-        tax_code: '0312345678',
-      };
+    const dto = {
+      business_name: 'Sunrise Hotel',
+      business_phone: '0901234567',
+      business_email: 'contact@sunrisehotel.com',
+      tax_code: '0312345678',
+    };
 
-      const result = await service.create(dto, partnerUser);
+    beforeEach(() => {
+      roleRepo.findOne.mockResolvedValue(makeRole());
+    });
 
-      expect(partnerRepo.create).toHaveBeenCalledWith({
-        ...dto,
-        user_id: 'user-1',
+    it('creates a profile for a CUSTOMER-only user and assigns PARTNER role', async () => {
+      const customerWithRoles = makeUser({
+        id: 'customer-1',
+        roles: [makeRole({ id: 'role-customer-1', name: RoleEnum.CUSTOMER })],
       });
-      expect(partnerRepo.save).toHaveBeenCalled();
-      expect(result.user_id).toBe('user-1');
+      const createdPartner = makePartner({ id: 'partner-1', user_id: 'customer-1' });
+
+      userRepo.findOne.mockResolvedValue(customerWithRoles);
+      userRepo.manager.transaction.mockImplementationOnce(async (cb: (manager: EntityManager) => Promise<PartnerEntity>) => {
+        const mockManager = {
+          findOne: vi.fn()
+            .mockResolvedValueOnce(customerWithRoles) // for lockedUser (no relations)
+            .mockResolvedValueOnce(customerWithRoles) // for userWithRoles (with relations)
+            .mockResolvedValueOnce(createdPartner), // for partnerWithUser
+          save: vi.fn().mockImplementation(async (item: any) => item),
+          create: vi.fn((Entity: any, data: any) => ({ ...data, id: 'partner-1' })),
+        };
+        return cb(mockManager as any);
+      });
+
+      const result = await service.create(dto, customerUser);
+
+      expect(roleRepo.findOne).toHaveBeenCalledWith({ where: { name: RoleEnum.PARTNER } });
+      expect(userRepo.manager.transaction).toHaveBeenCalled();
+      expect(result.user_id).toBe('customer-1');
+    });
+
+    it('creates a profile for a user who already has PARTNER role (no duplicate role assignment)', async () => {
+      const userWithBothRoles = makeUser({
+        id: 'user-3',
+        roles: [
+          makeRole({ id: 'role-customer-1', name: RoleEnum.CUSTOMER }),
+          makeRole({ id: 'role-partner-1', name: RoleEnum.PARTNER }),
+        ],
+      });
+      const createdPartner = makePartner({ id: 'partner-1', user_id: 'user-3' });
+
+      userRepo.findOne.mockResolvedValue(userWithBothRoles);
+      userRepo.manager.transaction.mockImplementationOnce(async (cb: (manager: EntityManager) => Promise<PartnerEntity>) => {
+        const mockManager = {
+          findOne: vi.fn().mockResolvedValue(createdPartner), // only for partnerWithUser (role assignment skipped)
+          save: vi.fn().mockImplementation(async (item: any) => item),
+          create: vi.fn((Entity: any, data: any) => ({ ...data, id: 'partner-1' })),
+        };
+        return cb(mockManager as any);
+      });
+
+      const result = await service.create(dto, customerWithPartnerRoleUser);
+
+      expect(roleRepo.findOne).toHaveBeenCalledWith({ where: { name: RoleEnum.PARTNER } });
+      expect(userRepo.manager.transaction).toHaveBeenCalled();
+      expect(result.user_id).toBe('user-3');
+    });
+
+    it('preserves existing CUSTOMER role when assigning PARTNER role', async () => {
+      const customerWithRoles = makeUser({
+        id: 'customer-1',
+        roles: [makeRole({ id: 'role-customer-1', name: RoleEnum.CUSTOMER })],
+      });
+      const createdPartner = makePartner({ id: 'partner-1', user_id: 'customer-1' });
+
+      let savedUser: UserEntity | null = null;
+      userRepo.findOne.mockResolvedValue(customerWithRoles);
+      userRepo.manager.transaction.mockImplementationOnce(async (cb: (manager: EntityManager) => Promise<PartnerEntity>) => {
+        const mockManager = {
+          findOne: vi.fn()
+            .mockResolvedValueOnce(customerWithRoles) // for lockedUser (no relations)
+            .mockResolvedValueOnce(customerWithRoles) // for userWithRoles (with relations)
+            .mockResolvedValueOnce(createdPartner), // for partnerWithUser
+          save: vi.fn().mockImplementation(async (item: any) => {
+            if (item instanceof UserEntity || item.roles !== undefined) {
+              savedUser = item;
+            }
+            return item;
+          }),
+          create: vi.fn((Entity: any, data: any) => ({ ...data, id: 'partner-1' })),
+        };
+        return cb(mockManager as any);
+      });
+
+      await service.create(dto, customerUser);
+
+      expect(savedUser).toBeDefined();
+      expect(savedUser!.roles).toHaveLength(2);
+      expect(savedUser!.roles.map(r => r.name)).toEqual(expect.arrayContaining([RoleEnum.CUSTOMER, RoleEnum.PARTNER]));
+    });
+
+    it('preserves existing additional roles when assigning PARTNER role', async () => {
+      const otherRole = makeRole({ id: 'role-other-1', name: 'OTHER_ROLE' });
+      const userWithOtherRolesEntity = makeUser({
+        id: 'user-4',
+        roles: [
+          makeRole({ id: 'role-customer-1', name: RoleEnum.CUSTOMER }),
+          otherRole,
+        ],
+      });
+      const createdPartner = makePartner({ id: 'partner-1', user_id: 'user-4' });
+
+      let savedUser: UserEntity | null = null;
+      userRepo.findOne.mockResolvedValue(userWithOtherRolesEntity);
+      userRepo.manager.transaction.mockImplementationOnce(async (cb: (manager: EntityManager) => Promise<PartnerEntity>) => {
+        const mockManager = {
+          findOne: vi.fn()
+            .mockResolvedValueOnce(userWithOtherRolesEntity) // for lockedUser (no relations)
+            .mockResolvedValueOnce(userWithOtherRolesEntity) // for userWithRoles (with relations)
+            .mockResolvedValueOnce(createdPartner), // for partnerWithUser
+          save: vi.fn().mockImplementation(async (item: any) => {
+            if (item instanceof UserEntity || item.roles !== undefined) {
+              savedUser = item;
+            }
+            return item;
+          }),
+          create: vi.fn((Entity: any, data: any) => ({ ...data, id: 'partner-1' })),
+        };
+        return cb(mockManager as any);
+      });
+
+      await service.create(dto, userWithOtherRoles);
+
+      expect(savedUser).toBeDefined();
+      expect(savedUser!.roles).toHaveLength(3);
+      expect(savedUser!.roles.map(r => r.name)).toEqual(expect.arrayContaining([RoleEnum.CUSTOMER, 'OTHER_ROLE', RoleEnum.PARTNER]));
     });
 
     it('rejects a second profile for the same user', async () => {
       partnerRepo.exists.mockResolvedValueOnce(true);
 
       await expect(
-        service.create({ business_name: 'Second Hotel' }, partnerUser),
+        service.create({ business_name: 'Second Hotel' }, customerUser),
       ).rejects.toBeInstanceOf(ConflictException);
 
       expect(partnerRepo.create).not.toHaveBeenCalled();
+      expect(userRepo.manager.transaction).not.toHaveBeenCalled();
     });
 
-    it('rejects users without the PARTNER role', async () => {
+    it('rejects users without CUSTOMER or PARTNER role', async () => {
+      const unauthorizedUser = { sub: 'user-5', roles: ['SOME_OTHER_ROLE'] };
+
       await expect(
-        service.create({ business_name: 'Sunrise Hotel' }, customerUser),
+        service.create({ business_name: 'Sunrise Hotel' }, unauthorizedUser),
       ).rejects.toBeInstanceOf(ForbiddenException);
 
       expect(partnerRepo.exists).not.toHaveBeenCalled();
+      expect(userRepo.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it('throws BadRequestException when PARTNER role is not found in database', async () => {
+      roleRepo.findOne.mockResolvedValue(null);
+      userRepo.findOne.mockResolvedValue(makeUser({
+        id: 'customer-1',
+        roles: [makeRole({ id: 'role-customer-1', name: RoleEnum.CUSTOMER })],
+      }));
+
+      await expect(
+        service.create(dto, customerUser),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      expect(userRepo.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException when user is not found', async () => {
+      userRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.create(dto, customerUser),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(userRepo.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it('rolls back role assignment if partner profile creation fails', async () => {
+      const customerWithRoles = makeUser({
+        id: 'customer-1',
+        roles: [makeRole({ id: 'role-customer-1', name: RoleEnum.CUSTOMER })],
+      });
+
+      userRepo.findOne.mockResolvedValue(customerWithRoles);
+      userRepo.manager.transaction.mockImplementationOnce(async (cb: (manager: EntityManager) => Promise<PartnerEntity>) => {
+        const mockManager = {
+          findOne: vi.fn()
+            .mockResolvedValueOnce(customerWithRoles) // for lockedUser
+            .mockResolvedValueOnce(customerWithRoles), // for userWithRoles
+          save: vi.fn().mockRejectedValue(new Error('DB error')),
+          create: vi.fn((Entity: any, data: any) => ({ ...data, id: 'partner-1' })),
+        };
+        return cb(mockManager as any);
+      });
+
+      await expect(
+        service.create(dto, customerUser),
+      ).rejects.toThrow('DB error');
+
+      expect(userRepo.manager.transaction).toHaveBeenCalled();
     });
   });
 

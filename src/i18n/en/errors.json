@@ -54,10 +54,12 @@
     "accessDenied": "Only partners and administrators can access partner profiles",
     "ownProfileOnly": "You can only access your own partner profile",
     "createRequiresPartnerRole": "Only users with the PARTNER role can create a partner profile",
+    "createRequiresCustomerOrPartnerRole": "Only customers or partners can register as a partner",
     "alreadyExists": "A partner profile already exists for this user",
     "adminCreateForbidden": "Only administrators can create partner profiles for other users",
     "targetMissingPartnerRole": "The selected user must have the PARTNER role",
-    "listForbidden": "Only administrators can list partner profiles"
+    "listForbidden": "Only administrators can list partner profiles",
+    "partnerRoleNotFound": "The PARTNER role is not configured in the system"
   },
   "category": {
     "notFound": "Category not found",

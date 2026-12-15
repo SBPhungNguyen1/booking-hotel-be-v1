@@ -39,37 +39,44 @@ export function assertSeedEnvironment(): void {
     );
   }
 
-  // OP-1: LOCAL
-  // const database = (process.env.DB_DATABASE ?? '').trim();
-
-  // if (database.length === 0) {
-  //   throw new Error('[Seeder] Refusing to seed: DB_DATABASE is not set.');
-  // }
-
-  // if (PRODUCTION_DATABASE_PATTERN.test(database)) {
-  //   throw new Error(
-  //     `[Seeder] Refusing to seed "${database}": the database name looks like production.`,
-  //   );
-  // }
-
-  // OP-2: SUPABASE
+  // Two mutually exclusive configurations are supported. A set DATABASE_URL
+  // selects OP-2 (Supabase); otherwise OP-1 (local PostgreSQL) applies. The
+  // selected configuration is validated strictly: an incomplete OP-2 never
+  // falls back to OP-1, and vice versa.
   const databaseUrl = process.env.DATABASE_URL?.trim();
 
-  if (!databaseUrl) {
-    throw new Error('[Seeder] Refusing to seed: DATABASE_URL is not set.');
+  if (databaseUrl) {
+    // OP-2: SUPABASE
+    let database: string;
+
+    try {
+      database = decodeURIComponent(new URL(databaseUrl).pathname.slice(1));
+    } catch {
+      throw new Error('[Seeder] Refusing to seed: DATABASE_URL is invalid.');
+    }
+
+    if (!database) {
+      throw new Error(
+        '[Seeder] Refusing to seed: database name could not be determined from DATABASE_URL.',
+      );
+    }
+
+    if (PRODUCTION_DATABASE_PATTERN.test(database)) {
+      throw new Error(
+        `[Seeder] Refusing to seed "${database}": the database name looks like production.`,
+      );
+    }
+
+    return;
   }
 
-  let database: string;
+  // OP-1: LOCAL
+  const database = (process.env.DB_DATABASE ?? '').trim();
 
-  try {
-    database = decodeURIComponent(new URL(databaseUrl).pathname.slice(1));
-  } catch {
-    throw new Error('[Seeder] Refusing to seed: DATABASE_URL is invalid.');
-  }
-
-  if (!database) {
+  if (database.length === 0) {
     throw new Error(
-      '[Seeder] Refusing to seed: database name could not be determined from DATABASE_URL.',
+      '[Seeder] Refusing to seed: no database configuration is set. ' +
+        'DB_DATABASE is not set. DATABASE_URL is not set.',
     );
   }
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   addDays,
@@ -16,6 +16,49 @@ const UUID_PATTERN =
 
 describe('seed utils', () => {
   const originalEnv = { ...process.env };
+
+  const LOCAL_DB_ENV_VARS = [
+    'DB_HOST',
+    'DB_PORT',
+    'DB_USERNAME',
+    'DB_PASSWORD',
+    'DB_DATABASE',
+  ] as const;
+
+  const clearDatabaseEnv = () => {
+    delete process.env.DATABASE_URL;
+
+    for (const name of LOCAL_DB_ENV_VARS) {
+      delete process.env[name];
+    }
+  };
+
+  const useLocalConfig = (database?: string) => {
+    clearDatabaseEnv();
+    process.env.NODE_ENV = 'development';
+    process.env.DB_HOST = 'localhost';
+    process.env.DB_PORT = '5432';
+    process.env.DB_USERNAME = 'postgres';
+    process.env.DB_PASSWORD = 'postgres';
+
+    if (database !== undefined) {
+      process.env.DB_DATABASE = database;
+    }
+  };
+
+  const useSupabaseConfig = (databaseUrl?: string) => {
+    clearDatabaseEnv();
+    process.env.NODE_ENV = 'test';
+
+    if (databaseUrl !== undefined) {
+      process.env.DATABASE_URL = databaseUrl;
+    }
+  };
+
+  beforeEach(() => {
+    clearDatabaseEnv();
+    delete process.env.NODE_ENV;
+  });
 
   afterEach(() => {
     process.env = { ...originalEnv };
@@ -44,16 +87,67 @@ describe('seed utils', () => {
   });
 
   it('refuses to seed outside development and test', () => {
+    useLocalConfig('booking-hotel-db-v1');
     process.env.NODE_ENV = 'production';
-    process.env.DB_DATABASE = 'booking-hotel-db-v1';
-    expect(() => assertSeedEnvironment()).toThrow(/Refusing to seed/);
+    expect(() => assertSeedEnvironment()).toThrow(/NODE_ENV is "production"/);
 
-    process.env.NODE_ENV = 'development';
-    process.env.DB_DATABASE = 'booking-hotel-prod';
-    expect(() => assertSeedEnvironment()).toThrow(/looks like production/);
+    useLocalConfig('booking-hotel-db-v1');
+    delete process.env.NODE_ENV;
+    expect(() => assertSeedEnvironment()).toThrow(/NODE_ENV is "unset"/);
+  });
 
-    process.env.DB_DATABASE = 'booking-hotel-db-v1';
+  it('allows seeding with a valid local (OP-1) database name', () => {
+    useLocalConfig('booking-hotel-db-v1');
     expect(() => assertSeedEnvironment()).not.toThrow();
+  });
+
+  it('refuses local (OP-1) seeding when the database name looks like production', () => {
+    useLocalConfig('booking-hotel-prod');
+    expect(() => assertSeedEnvironment()).toThrow(/looks like production/);
+    expect(() => assertSeedEnvironment()).toThrow(/booking-hotel-prod/);
+  });
+
+  it('refuses local (OP-1) seeding when DB_DATABASE is missing', () => {
+    useLocalConfig();
+    expect(() => assertSeedEnvironment()).toThrow(/DB_DATABASE is not set\./);
+  });
+
+  it('allows seeding with a valid Supabase (OP-2) DATABASE_URL', () => {
+    useSupabaseConfig(
+      'postgresql://postgres:password@db.example.test:5432/booking-hotel-db-v1',
+    );
+    expect(() => assertSeedEnvironment()).not.toThrow();
+  });
+
+  it('refuses Supabase (OP-2) seeding when the DATABASE_URL database name looks like production', () => {
+    useSupabaseConfig(
+      'postgresql://postgres:password@db.example.test:5432/booking-hotel-prod',
+    );
+    expect(() => assertSeedEnvironment()).toThrow(/looks like production/);
+    expect(() => assertSeedEnvironment()).toThrow(/booking-hotel-prod/);
+  });
+
+  it('refuses Supabase (OP-2) seeding when DATABASE_URL is missing or invalid', () => {
+    useSupabaseConfig();
+    expect(() => assertSeedEnvironment()).toThrow(/DATABASE_URL is not set\./);
+
+    useSupabaseConfig('not-a-valid-url');
+    expect(() => assertSeedEnvironment()).toThrow(/DATABASE_URL is invalid\./);
+
+    useSupabaseConfig('postgresql://postgres:password@db.example.test:5432/');
+    expect(() => assertSeedEnvironment()).toThrow(/could not be determined/);
+  });
+
+  it('does not fall back to the local (OP-1) configuration when DATABASE_URL is selected', () => {
+    useSupabaseConfig('not-a-valid-url');
+    process.env.DB_DATABASE = 'booking-hotel-db-v1';
+    expect(() => assertSeedEnvironment()).toThrow(/DATABASE_URL is invalid\./);
+
+    useSupabaseConfig(
+      'postgresql://postgres:password@db.example.test:5432/booking-hotel-prod',
+    );
+    process.env.DB_DATABASE = 'booking-hotel-db-v1';
+    expect(() => assertSeedEnvironment()).toThrow(/looks like production/);
   });
 
   it('resolves seed credentials from env and reports missing variable names only', () => {
@@ -71,7 +165,9 @@ describe('seed utils', () => {
     ];
 
     expect(resolveSeedCredential({}, specs[0])).toBeNull();
-    expect(resolveSeedCredential({ SEED_PARTNER_2_EMAIL: '  ' }, specs[0])).toBeNull();
+    expect(
+      resolveSeedCredential({ SEED_PARTNER_2_EMAIL: '  ' }, specs[0]),
+    ).toBeNull();
 
     let message = '';
     try {
